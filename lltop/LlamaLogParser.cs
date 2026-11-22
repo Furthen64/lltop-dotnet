@@ -27,6 +27,9 @@ internal sealed class ParsedLogLine
     public bool AreAllSlotsIdle { get; init; }
     public string ChatFormat { get; init; } = "";
     public int ContextSlotSize { get; init; }
+    public int ContextPromptTokens { get; init; }
+    public (int Slot, int Task)? SlotTask { get; init; }
+    public bool IsContextShift { get; init; }
     public int GpuTotalMiB { get; init; }
     public int GpuFreeMiB { get; init; }
     public int GpuModelMiB { get; init; }
@@ -57,6 +60,7 @@ internal static partial class LlamaLogParser
         var requestEnd = RequestEnd().Match(line);
         var chat = ChatFormat().Match(line);
         var context = Context().Match(line);
+        var slotTask = SlotTaskPrefix().Match(line);
         var memory = Memory().Match(line);
         var runtimeDevice = RuntimeDevice().Match(line);
         var lower = line.ToLowerInvariant();
@@ -83,6 +87,9 @@ internal static partial class LlamaLogParser
             CachedPromptTokens = I(cached, 1), IsRequestEnd = requestEnd.Success,
             AreAllSlotsIdle = line.Contains("all slots are idle", StringComparison.OrdinalIgnoreCase),
             ChatFormat = chat.Success ? chat.Groups[1].Value.Trim() : "", ContextSlotSize = I(context, 1),
+            ContextPromptTokens = I(context, 3),
+            SlotTask = slotTask.Success ? (I(slotTask, 1), I(slotTask, 2)) : null,
+            IsContextShift = lower.Contains("context shift"),
             GpuTotalMiB = I(memory, 2), GpuFreeMiB = I(memory, 3), GpuModelMiB = I(memory, 4), GpuContextMiB = I(memory, 5), GpuComputeMiB = I(memory, 6),
             RuntimeBackend = runtimeDevice.Success ? runtimeDevice.Groups[1].Value.ToUpperInvariant() : "",
             RuntimeGpuName = runtimeDevice.Success ? runtimeDevice.Groups[2].Value.Trim() : "",
@@ -121,6 +128,8 @@ internal static partial class LlamaLogParser
     private static partial Regex ChatFormat();
     [GeneratedRegex(@"new prompt, n_ctx_slot = (\d+), n_keep = (\d+), task\.n_tokens = (\d+)")]
     private static partial Regex Context();
+    [GeneratedRegex(@"\bid\s+(\d+)\s*\|\s*task\s+(\d+)\s*\|")]
+    private static partial Regex SlotTaskPrefix();
     [GeneratedRegex(@"llama_memory_breakdown_print.*?\((.+?)\).*?\|\s+(\d+)\s*=\s*(\d+)\s+\+.*?\(\s*(\d+)\s+\+\s+(\d+)\s+\+\s+(\d+)\)")]
     private static partial Regex Memory();
     [GeneratedRegex(@"\s-\s*(CUDA|HIP|VULKAN|METAL|OPENCL|SYCL)\d*\s*:\s*([^\r\n(]+?)(?:\s*\(|$)", RegexOptions.IgnoreCase)]
@@ -137,6 +146,8 @@ internal sealed class ServerStats
     DateTimeOffset? requestUpdatedAt;
     DateTimeOffset? requestCompletedAt;
     RequestPhase requestPhase = RequestPhase.Ready;
+    readonly Dictionary<int, (int Task, int Prompt, int Capacity)> slotContexts = [];
+    (int Used, int Capacity)? generationContext;
     int requestNumber;
     bool sawIngest;
     bool sawOutput;
@@ -203,7 +214,8 @@ internal sealed class ServerStats
         sawOutput,
         requestStartedAt is not null && requestCompletedAt is null && requestUpdatedAt is { } updated && observedAt - updated >= TelemetryQuietAfter,
         requestStartedAt is null ? TimeSpan.Zero : observedAt - requestStartedAt.Value,
-        requestUpdatedAt is null ? TimeSpan.Zero : observedAt - requestUpdatedAt.Value);
+        requestUpdatedAt is null ? TimeSpan.Zero : observedAt - requestUpdatedAt.Value,
+        requestPhase == RequestPhase.Generating ? generationContext : null);
 
     public void Consume(string line, DateTimeOffset? startedAt = null, DateTimeOffset? observedAt = null)
     {
@@ -214,7 +226,21 @@ internal sealed class ServerStats
             ResetRequestMetrics();
             BeginRequest(seenAt);
         }
-        else if (p.ContextSlotSize > 0 && requestStartedAt is null) BeginRequest(seenAt);
+        else if (p.ContextSlotSize > 0 && (requestStartedAt is null || requestCompletedAt is not null))
+        {
+            ResetRequestMetrics();
+            BeginRequest(seenAt);
+        }
+
+        var (slot, task) = p.SlotTask ?? (-1, -1);
+        if (p.IsRootRequestStart || p.IsContextShift || p.IsRequestEnd)
+        {
+            slotContexts.Remove(slot);
+            generationContext = null;
+        }
+        if (p.AreAllSlotsIdle) slotContexts.Clear();
+        if (p.ContextSlotSize > 0)
+            slotContexts[slot] = (task, p.ContextPromptTokens, p.ContextSlotSize);
 
         if (p.CachedPromptTokens > 0 || p.Progress > 0) TrackPhase(RequestPhase.Ingesting, seenAt);
         if (p.GenerationTokensPerSecond > 0) TrackPhase(RequestPhase.Generating, seenAt);
@@ -226,6 +252,10 @@ internal sealed class ServerStats
             EvalTokensPerSecond = p.GenerationTokensPerSecond;
             GenerationTokensPerSecond3s = p.GenerationTokensPerSecond3s;
             GeneratedTokens = p.DecodedTokens;
+            generationContext = slotContexts.TryGetValue(slot, out var context) && context.Task == task
+                && (long)context.Prompt + p.DecodedTokens <= context.Capacity
+                ? (context.Prompt + p.DecodedTokens, context.Capacity)
+                : null;
             if (initialGenerationSamples.Count < 10) initialGenerationSamples.Add(p.GenerationTokensPerSecond);
         }
         if (p.TotalLayers > 0) { OffloadedLayers = p.OffloadedLayers; TotalLayers = p.TotalLayers; }
@@ -318,7 +348,8 @@ internal sealed record RequestActivity(
     bool SawOutput,
     bool TelemetryQuiet,
     TimeSpan Elapsed,
-    TimeSpan SinceLastActivity);
+    TimeSpan SinceLastActivity,
+    (int Used, int Capacity)? Context = null);
 
 internal sealed record PromptReadingProgress(
     double Fraction,

@@ -3,6 +3,19 @@ using Xunit;
 public sealed class LlamaLogParserTests
 {
     [Fact]
+    public void GenerationContextUsesFullPromptAndMatchingSlot()
+    {
+        var stats = new ServerStats();
+        stats.Consume("id 0 | task 616 | new prompt, n_ctx_slot = 163840, n_keep = 0, task.n_tokens = 663");
+        stats.Consume("id 1 | task 620 | new prompt, n_ctx_slot = 8192, n_keep = 0, task.n_tokens = 12");
+        stats.Consume("id 0 | task 616 | n_decoded = 332, tg = 19.29 t/s");
+        Assert.Equal((995, 163840), stats.RequestActivityAt(DateTimeOffset.Now).Context);
+        stats.Consume("id 0 | task 616 | context shift");
+        stats.Consume("id 0 | task 616 | n_decoded = 390, tg = 19.27 t/s");
+        Assert.Null(stats.RequestActivityAt(DateTimeOffset.Now).Context);
+    }
+
+    [Fact]
     public void ParsesPromptAndEvalThroughput()
     {
         var prompt = LlamaLogParser.Parse("prompt eval time =     810.49 ms /   114 tokens (    7.11 ms per token,   140.66 tokens per second)");

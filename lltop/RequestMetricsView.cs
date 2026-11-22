@@ -24,6 +24,8 @@ internal sealed class RequestMetricsView : View
         get => activity;
         set
         {
+            if (IsIdle(value) != IsIdle(activity))
+                Height = IsIdle(value) ? 1 : 5;
             activity = value;
             Visible = value is not null;
             SetNeedsDraw();
@@ -40,6 +42,8 @@ internal sealed class RequestMetricsView : View
         }
     }
 
+    static bool IsIdle(RequestActivity? request) => request?.Phase is RequestPhase.Ready or RequestPhase.Completed;
+
     protected override bool OnDrawingContent(DrawContext? context)
     {
         var normal = GetScheme().Normal;
@@ -47,8 +51,14 @@ internal sealed class RequestMetricsView : View
         FillRect(new Rectangle(0, 0, Viewport.Width, Viewport.Height), new Rune(' '));
         if (activity is not { } request || Viewport.Width < 12) return true;
 
+        if (IsIdle(request))
+        {
+            Write(0, "IDLE", new TuiAttribute(LltopTheme.Highlight, normal.Background, TextStyle.Bold));
+            return true;
+        }
+
         var heading = Heading(request);
-        var elapsed = request.Phase == RequestPhase.Ready ? "" : FormatDuration(request.Elapsed);
+        var elapsed = FormatDuration(request.Elapsed);
         Write(0, heading, new TuiAttribute(LltopTheme.Highlight, normal.Background, TextStyle.Bold));
         if (heading.Length + elapsed.Length < Viewport.Width)
             WriteRight(0, elapsed, new TuiAttribute(LltopTheme.Success, normal.Background, TextStyle.Bold));
@@ -67,19 +77,18 @@ internal sealed class RequestMetricsView : View
         }
         else
         {
+            if (request.Context is { } usage)
+                Write(3, $"Context  {usage.Used:N0} / {usage.Capacity:N0} tokens  ·  {100.0 * usage.Used / usage.Capacity:F1}%", normal);
             Write(2, Detail(request), new TuiAttribute(LltopTheme.Muted, normal.Background));
-            Write(4, "Server phases only · client thought and tools happen between requests", new TuiAttribute(LltopTheme.Muted, normal.Background));
         }
         return true;
     }
 
     static string Heading(RequestActivity request) => request.Phase switch
     {
-        RequestPhase.Ready => "SERVER READY  ·  waiting for a client request",
         RequestPhase.Accepted => $"REQUEST {request.Number}  ·  accepted",
         RequestPhase.Ingesting => "REQUEST " + request.Number + "  ·  ingesting input",
         RequestPhase.Generating => "REQUEST " + request.Number + "  ·  generating output",
-        RequestPhase.Completed => "REQUEST " + request.Number + "  ·  completed",
         _ => "REQUEST TIMELINE"
     };
 
@@ -94,8 +103,6 @@ internal sealed class RequestMetricsView : View
 
     static string Detail(RequestActivity request)
     {
-        if (request.Phase == RequestPhase.Ready) return "No server request has been observed yet.";
-        if (request.Phase == RequestPhase.Completed) return $"Last request completed {FormatDuration(request.SinceLastActivity)} ago.";
         return request.TelemetryQuiet
             ? $"Request remains active · no server telemetry for {FormatDuration(request.SinceLastActivity)}."
             : $"Request remains active · last server telemetry {FormatDuration(request.SinceLastActivity)} ago.";
