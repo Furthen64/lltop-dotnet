@@ -73,11 +73,15 @@ BenchmarkRecord? activeBenchmark = null;
 var resourceGpuBackend = "";
 var resourceGpuName = "";
 var refreshingProfileItems = false;
+var crashRecords = new List<RunRecordRef>();
+var selectedTab = 0;
 using var monitorCancellation = new CancellationTokenSource();
 _ = capabilityCache.RefreshAsync(cfg.LlamaServer);
 
-var win = new Window { Title = " lltop · llama.cpp control center ", X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill() };
-var banner = new Label { X = 1, Y = 0, Width = Dim.Fill(2), Text = "LLAMA SERVER  •  profiles, launches, and live output" };
+var win = new Window { Title = " lltop ", X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill() };
+var banner = new Label { X = 1, Y = 0, Width = Dim.Fill(18), Text = "LLTOP  /  LOCAL INFERENCE CONTROL" };
+var headerState = new Label { X = Pos.AnchorEnd(17), Y = 0, Width = 15, Text = "○ SERVER IDLE" };
+var tabStrip = new AppTabStrip { X = 1, Y = 1, Width = Dim.Fill(2) };
 var profileFrame = new FrameView { Title = " Profiles ", X = 0, Y = 2, Width = Dim.Percent(34), Height = Dim.Fill(13) };
 var logFrame = new FrameView { Title = " Profile overview ", X = Pos.Right(profileFrame), Y = 2, Width = Dim.Fill(), Height = Dim.Fill(13) };
 var profileHeader = new Label { X = 0, Y = 0, Width = Dim.Fill(), Height = 1 };
@@ -93,10 +97,42 @@ var metrics = new Label { X = 1, Y = 0, Width = Dim.Fill(2), Height = Dim.Fill()
 var readingProgress = new RequestMetricsView { X = 1, Y = 0, Width = Dim.Fill(2) };
 metricsFrame.Add(readingProgress, metrics);
 var help = new Label { X = 1, Y = Pos.Bottom(statusFrame), Width = Dim.Fill(2), Height = 3,
-    Text = "[Enter] Start   [e/F2] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune\n[n] New   [Ctrl+F] Favorite   [↑/↓] Select   [s] Stop   [g] Graph   [H] History   [h/?] All keys   [q] Quit" };
+    Text = "[F1–F5] Sections   [Enter] Start   [e] Edit profile   [n] New   [q] Quit" };
 var resourceStrip = new ResourceStripView { X = 1, Y = Pos.Bottom(help), Width = Dim.Fill(2) };
-win.Add(banner, profileFrame, logFrame, statusFrame, metricsFrame, help, resourceStrip);
-LltopTheme.Apply([profileFrame, logFrame, statusFrame, metricsFrame], banner, profileList, logView, status, metrics, help, logStatus, readingProgress);
+
+var sectionPage = new FrameView { X = 0, Y = 2, Width = Dim.Fill(), Height = Dim.Fill(3), Visible = false };
+var editPage = new View { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), Visible = false };
+var serverPathLabel = new Label { X = 2, Y = 2, Width = 20, Text = "llama-server binary" };
+var serverPathField = new TextField { X = 23, Y = 2, Width = Dim.Fill(4), Text = cfg.LlamaServer };
+var modelsPathLabel = new Label { X = 2, Y = 5, Width = 20, Text = "Models directory" };
+var modelsPathField = new TextField { X = 23, Y = 5, Width = Dim.Fill(4), Text = cfg.ModelsDir };
+var saveConfigButton = new Button { X = 2, Y = 8, Text = "Save settings" };
+var configMessage = new Label { X = 2, Y = 10, Width = Dim.Fill(4), Height = 2, Text = "Changes apply to future launches. Profile-specific server paths still take precedence." };
+editPage.Add(serverPathLabel, serverPathField, modelsPathLabel, modelsPathField, saveConfigButton, configMessage);
+
+var crashesPage = new View { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), Visible = false };
+var crashItems = new ObservableCollection<string>();
+var crashList = new ListView { X = 1, Y = 1, Width = Dim.Percent(42), Height = Dim.Fill(2) };
+crashList.SetSource(crashItems);
+#pragma warning disable CS0618
+var crashDetail = new TextView { X = Pos.Right(crashList) + 1, Y = 1, Width = Dim.Fill(2), Height = Dim.Fill(2), ReadOnly = true, WordWrap = true, Text = "Select a failed run to inspect its details." };
+#pragma warning restore CS0618
+var analyzeCrashButton = new Button { X = 1, Y = Pos.AnchorEnd(1), Text = "Analyze startup failure" };
+crashesPage.Add(crashList, crashDetail, analyzeCrashButton);
+
+var diagnosticsPage = new View { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), Visible = false };
+#pragma warning disable CS0618
+var diagnosticsText = new TextView { X = 2, Y = 1, Width = Dim.Fill(4), Height = Dim.Fill(2), ReadOnly = true, WordWrap = true };
+var aboutText = new TextView { X = 2, Y = 1, Width = Dim.Fill(4), Height = Dim.Fill(2), ReadOnly = true, WordWrap = true,
+    Text = $"lltop\nLocal llama.cpp server control center\nVersion {System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "development"}\n\nManage server profiles, launch local models, inspect live telemetry, and review run history.\n\nSections: click a tab or press F1–F5 · q quit\nMain: Enter start · e edit profile · n create profile · s stop · g resource graph\nTheme: {LltopTheme.CurrentName} · Configuration: {AppConfig.ConfigPath}" };
+#pragma warning restore CS0618
+var aboutPage = new View { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), Visible = false };
+aboutPage.Add(aboutText);
+diagnosticsPage.Add(diagnosticsText);
+sectionPage.Add(editPage, crashesPage, diagnosticsPage, aboutPage);
+
+win.Add(banner, headerState, tabStrip, profileFrame, logFrame, statusFrame, metricsFrame, sectionPage, help, resourceStrip);
+LltopTheme.Apply([profileFrame, logFrame, statusFrame, metricsFrame], banner, headerState, profileList, logView, status, metrics, help, logStatus, readingProgress);
 
 ISystemResourceProvider resourceProvider = OperatingSystem.IsLinux()
     ? new LinuxSystemResourceProvider(
@@ -112,11 +148,13 @@ var benchmarkRunner = new BenchmarkRunner(
 
 void ApplyLayout()
 {
-    var helpHeight = expandedHelp ? 6 : 2;
+    var helpHeight = expandedHelp && selectedTab == 0 ? 6 : selectedTab == 0 ? 2 : 1;
     help.Height = helpHeight;
-    help.Text = expandedHelp
-        ? "NAVIGATION  [↑/↓] Select   [Enter] Start   [q/Esc] Quit\nSERVER      [s] Stop   [K] Force stop   [r] Restart   [p] Preview   [c] Show/copy command\nPROFILES    [n] New   [e/F2] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune missing-model profiles   [Ctrl+F] Favorite/unfavorite   [Ctrl+R/F5] Find models\nBENCHMARK   [b] Setup/start   [B] Cancel   idle server required   reports → benchmarks_dir\nLOG & RUNS  [g] Resource graph   [l] Toggle follow   [L] Show log path   [↑/PgUp] Pause log follow   [↓/PgDn/End] Resume at bottom   [H] History\nTHEME       [t] Cycle theme ({LltopTheme.CurrentName})   [h/?] Show fewer keys"
-        : $"[Enter] Start   [e/F2] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune\n[n] New   [Ctrl+F] Favorite   [↑/↓] Select   [s] Stop   [g] Graph   [L] Log path   [H] History   [t] Theme: {LltopTheme.CurrentName}   [h/?] All keys   [q] Quit";
+    help.Text = selectedTab != 0
+        ? "F1 Main   F2 Edit llama.cpp   F3 Crashes   F4 Diagnostics   F5 About   q Quit"
+        : expandedHelp
+        ? "NAVIGATION  [F1–F5] Sections   [↑/↓] Select   [Enter] Start   [q/Esc] Quit\nSERVER      [s] Stop   [K] Force stop   [r] Restart   [p] Preview   [c] Show/copy command\nPROFILES    [n] New   [e] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune missing-model profiles   [Ctrl+F] Favorite/unfavorite   [Ctrl+R] Find models\nBENCHMARK   [b] Setup/start   [B] Cancel   idle server required   reports → benchmarks_dir\nLOG & RUNS  [g] Resource graph   [l] Toggle follow   [L] Show log path   [↑/PgUp] Pause log follow   [↓/PgDn/End] Resume at bottom   [H] History\nTHEME       [t] Cycle theme ({LltopTheme.CurrentName})   [h/?] Show fewer keys"
+        : $"[F1–F5] Sections   [Enter] Start   [e] Edit profile   [n] New   [↑/↓] Select\n[s] Stop   [g] Graph   [H] History   [h/?] All keys   [q] Quit";
     var narrow = win.Viewport.Width is > 0 and < 84;
     var reserved = (narrow ? 20 : 10) + helpHeight + 1;
     if (narrow)
@@ -129,14 +167,23 @@ void ApplyLayout()
     }
     else
     {
-        var profileWidth = runner.State == RunnerState.Running ? 30 : 60;
+        const int profileWidth = 34;
         profileFrame.X = 0; profileFrame.Y = 2; profileFrame.Width = Dim.Percent(profileWidth); profileFrame.Height = Dim.Fill(reserved);
         logFrame.X = Pos.Right(profileFrame); logFrame.Y = 2; logFrame.Width = Dim.Fill(); logFrame.Height = Dim.Fill(reserved);
         statusFrame.X = 0; statusFrame.Y = Pos.Bottom(profileFrame); statusFrame.Width = Dim.Percent(profileWidth);
         metricsFrame.X = Pos.Right(statusFrame); metricsFrame.Y = Pos.Bottom(logFrame); metricsFrame.Width = Dim.Fill();
     }
-    help.Y = narrow ? Pos.Bottom(metricsFrame) : Pos.Bottom(statusFrame);
-    resourceStrip.Y = Pos.Bottom(help);
+    sectionPage.Title = selectedTab switch
+    {
+        1 => " Runtime settings ",
+        2 => " Failed runs ",
+        3 => " Diagnostics ",
+        4 => " About lltop ",
+        _ => ""
+    };
+    sectionPage.Height = Dim.Fill(helpHeight + 2);
+    help.Y = Pos.AnchorEnd(helpHeight + 1);
+    resourceStrip.Y = Pos.AnchorEnd(1);
 }
 win.ViewportChanged += (_, _) => { ApplyLayout(); RefreshProfileItems(runningProfile); };
 // A window viewport notification occurs before its child views necessarily receive
@@ -144,6 +191,95 @@ win.ViewportChanged += (_, _) => { ApplyLayout(); RefreshProfileItems(runningPro
 // profile rows use the visible width rather than the startup fallback width.
 profileList.ViewportChanged += (_, _) => RefreshProfileItems(runningProfile);
 ApplyLayout();
+
+void RefreshCrashDetail()
+{
+    if (crashRecords.Count == 0 || crashList.SelectedItem is not int index || index < 0 || index >= crashRecords.Count)
+    {
+        crashDetail.Text = "No failed runs recorded. Launch failures and abnormal exits will appear here.";
+        return;
+    }
+    var record = crashRecords[index].Record;
+    crashDetail.Text = $"{record.ProfileName}  ·  exit {record.ExitCode}\n" +
+        $"{record.StartedAt.LocalDateTime:yyyy-MM-dd HH:mm:ss}  ·  {record.DurationSeconds:F1}s  ·  {record.ExitReason}\n\n" +
+        $"Model   {Path.GetFileName(record.Model)}\nContext {record.Ctx:N0}  ·  GPU layers {record.Ngl}\n\n" +
+        (record.Issues.Count == 0 ? "No parsed error details were saved." : string.Join("\n", record.Issues.Select(issue => $"{issue.Severity}: {issue.Message}"))) +
+        $"\n\nLog\n{(record.LogPath.Length == 0 ? "No log path recorded." : record.LogPath)}";
+}
+
+void RefreshCrashes()
+{
+    crashRecords = RunHistory.Load(cfg.RunsDir)
+        .Where(entry => (entry.Record.ExitCode != 0 && !string.Equals(entry.Record.ExitReason, "stopped", StringComparison.OrdinalIgnoreCase)) || entry.Record.Issues.Any(issue => issue.Severity.Equals("error", StringComparison.OrdinalIgnoreCase)))
+        .ToList();
+    sectionPage.Title = $" Failed runs · {crashRecords.Count} ";
+    crashItems.Clear();
+    foreach (var entry in crashRecords)
+    {
+        var record = entry.Record;
+        var reason = record.Issues.FirstOrDefault(issue => issue.Severity.Equals("error", StringComparison.OrdinalIgnoreCase))?.Message;
+        crashItems.Add($"{record.StartedAt.LocalDateTime:MM-dd HH:mm}  {record.ProfileName}  exit {record.ExitCode}" +
+            (string.IsNullOrWhiteSpace(reason) ? "" : $"  ·  {reason}"));
+    }
+    if (crashItems.Count > 0) crashList.SelectedItem = 0;
+    RefreshCrashDetail();
+}
+
+void RefreshDiagnostics()
+{
+    var profile = SelectedProfile();
+    var executable = profile is null || string.IsNullOrWhiteSpace(profile.LlamaServer) ? cfg.LlamaServer : profile.LlamaServer;
+    var capability = capabilityCache.GetCachedOrFallback(executable);
+    var snapshot = resourceStrip.Snapshot;
+    diagnosticsText.Text =
+        $"SERVER\nPath          {executable}\nExists        {File.Exists(executable)}\nBuild         {capability.BuildSummary}\nBackend       {(capability.Backend.Length == 0 ? "unknown" : capability.Backend)}\nProbe         {(capability.ProbeSucceeded ? "complete" : capability.ProbeMessage)}\nCompatibility {capability.CompatibilityMode}\n\n" +
+        $"DIRECTORIES\nModels        {cfg.ModelsDir}  {(Directory.Exists(cfg.ModelsDir) ? "available" : "missing")}\nProfiles      {cfg.ProfilesDir}\nRuns          {cfg.RunsDir}\nLogs          {cfg.LogsDir}\nConfig        {AppConfig.ConfigPath}\n\n" +
+        $"CURRENT SESSION\nManaged state  {runner.State}\nExternal       {(externalServer is null ? "none" : $"{externalServer.Host}:{externalServer.Port} · {externalServer.State}")}\nProfile        {profile?.Name ?? "none selected"}\nCPU            {(snapshot.CpuUsagePercent is { } cpu ? $"{cpu:F1}%" : "unavailable")}\nRAM            {(snapshot.SystemRamUsedBytes is { } used && snapshot.SystemRamTotalBytes is { } total ? $"{used / 1073741824d:F1} / {total / 1073741824d:F1} GiB" : "unavailable")}\nGPU            {snapshot.GpuName ?? "unavailable"}\nVRAM           {(snapshot.VramUsedBytes is { } vram && snapshot.VramTotalBytes is { } vramTotal ? $"{vram / 1073741824d:F1} / {vramTotal / 1073741824d:F1} GiB" : "unavailable")}\n\nLast telemetry  {snapshot.Timestamp.LocalDateTime:HH:mm:ss}";
+}
+
+void SelectTab(int index)
+{
+    selectedTab = Math.Clamp(index, 0, 4);
+    tabStrip.SelectedIndex = selectedTab;
+    var showMain = selectedTab == 0;
+    profileFrame.Visible = logFrame.Visible = statusFrame.Visible = metricsFrame.Visible = showMain;
+    sectionPage.Visible = !showMain;
+    editPage.Visible = selectedTab == 1;
+    crashesPage.Visible = selectedTab == 2;
+    diagnosticsPage.Visible = selectedTab == 3;
+    aboutPage.Visible = selectedTab == 4;
+    ApplyLayout();
+    if (selectedTab == 2) RefreshCrashes();
+    if (selectedTab == 3) RefreshDiagnostics();
+}
+
+tabStrip.SelectedIndexChanged += SelectTab;
+crashList.ValueChanged += (_, _) => RefreshCrashDetail();
+void AnalyzeSelectedCrash()
+{
+    if (crashList.SelectedItem is not int index || index < 0 || index >= crashRecords.Count) return;
+    var record = crashRecords[index].Record;
+    var profile = profiles.FirstOrDefault(item => item.Name.Equals(record.ProfileName, StringComparison.OrdinalIgnoreCase));
+    if (profile is null) MessageBox.Query(app, "Startup failure analysis", "The profile for this run no longer exists.", "OK");
+    else ShowStartupFailureAnalysis(app, cfg, profile, record);
+}
+analyzeCrashButton.Accepting += (_, _) => AnalyzeSelectedCrash();
+saveConfigButton.Accepting += (_, _) =>
+{
+    try
+    {
+        if (string.IsNullOrWhiteSpace(serverPathField.Text) || string.IsNullOrWhiteSpace(modelsPathField.Text))
+            throw new InvalidOperationException("Both paths are required.");
+        cfg.LlamaServer = AppConfig.Expand(serverPathField.Text.Trim());
+        cfg.ModelsDir = AppConfig.Expand(modelsPathField.Text.Trim());
+        cfg.Save();
+        _ = capabilityCache.RefreshAsync(cfg.LlamaServer);
+        configMessage.Text = "Saved. These paths will be used for future model discovery and launches.";
+        RefreshDiagnostics();
+        UpdateStatus("Runtime settings saved.");
+    }
+    catch (Exception ex) { configMessage.Text = $"Could not save settings: {ex.Message}"; }
+};
 
 void RefreshProfileItems(string? selectName = null)
 {
@@ -227,6 +363,15 @@ void UpdateStatus(string message = "")
     currentStatusMessage = message;
     var p = SelectedProfile();
     var state = runner.IsActive ? runner.State.ToString().ToUpperInvariant() : externalServer is null ? runner.State.ToString().ToUpperInvariant() : $"EXTERNAL {externalServer.State.ToString().ToUpperInvariant()}";
+    headerState.Text = state switch
+    {
+        "RUNNING" => "● SERVER LIVE",
+        "STARTING" => "◌ STARTING",
+        "STOPPING" => "◌ STOPPING",
+        "FAILED" => "● START FAILED",
+        _ when state.StartsWith("EXTERNAL", StringComparison.Ordinal) => "● EXTERNAL",
+        _ => "○ SERVER IDLE"
+    };
     var pidValue = runner.ProcessId ?? externalServer?.Pid;
     var pid = pidValue is int id ? $"  PID {id}" : "";
     var uptime = runner.StartedAt is { } started && runner.IsActive ? $"  Uptime {(DateTimeOffset.Now - started):hh\\:mm\\:ss}" : "";
@@ -499,6 +644,7 @@ void SaveActiveRun(ServerExit exit)
     try
     {
         RunHistory.Save(cfg.RunsDir, RunRecord.Create(profile, runner.Command, started, ended, exit.ExitCode, exit.Requested ? "stopped" : "exit", stats, runner.LogPath, samples, graphDataPath));
+        if (selectedTab == 2) app.Invoke(RefreshCrashes);
     }
     finally
     {
@@ -1016,6 +1162,30 @@ app.Keyboard.KeyDown += (_, key) =>
 {
     if (!ReferenceEquals(app.TopRunnableView, win)) return;
     var text = key.AsGrapheme;
+    var requestedTab = key.KeyCode switch
+    {
+        KeyCode.F1 => 0,
+        KeyCode.F2 => 1,
+        KeyCode.F3 => 2,
+        KeyCode.F4 => 3,
+        KeyCode.F5 => 4,
+        _ => -1
+    };
+    if (requestedTab >= 0) { SelectTab(requestedTab); key.Handled = true; return; }
+    if (tabStrip.HasFocus && (key.KeyCode is KeyCode.CursorLeft or KeyCode.CursorRight))
+    {
+        SelectTab((selectedTab + (key.KeyCode == KeyCode.CursorLeft ? 4 : 1)) % 5);
+        key.Handled = true;
+        return;
+    }
+    if (selectedTab != 0)
+    {
+        if (selectedTab == 2 && key.KeyCode == KeyCode.Enter) AnalyzeSelectedCrash();
+        else if (text.Equals("q", StringComparison.OrdinalIgnoreCase) || key.KeyCode == KeyCode.Esc) _ = Quit();
+        else return;
+        key.Handled = true;
+        return;
+    }
     var showingLogs = runner.IsActive || externalServer is not null || logLines.Count > 0;
     if (logView.HasFocus && showingLogs && key.KeyCode is KeyCode.CursorUp or KeyCode.PageUp or KeyCode.Home)
     {
@@ -1063,7 +1233,6 @@ app.Keyboard.KeyDown += (_, key) =>
     else if (text.Equals("r", StringComparison.OrdinalIgnoreCase)) { _ = Launch(true); key.Handled = true; }
     else if (text == "n") { NewProfile(); key.Handled = true; }
     else if (text.Equals("e", StringComparison.OrdinalIgnoreCase)) { EditSelected(); key.Handled = true; }
-    else if (key.KeyCode == KeyCode.F2) { EditSelected(); key.Handled = true; }
     else if (text.Equals("d", StringComparison.OrdinalIgnoreCase)) { DuplicateSelected(); key.Handled = true; }
     else if (text.Equals("x", StringComparison.OrdinalIgnoreCase)) { DeleteSelected(); key.Handled = true; }
     else if (text.Equals("p", StringComparison.OrdinalIgnoreCase))
@@ -1105,7 +1274,6 @@ app.Keyboard.KeyDown += (_, key) =>
         profileList.SetFocus(); UpdateStatus(); key.Handled = true;
     }
     else if (text is "h" or "?") { expandedHelp = !expandedHelp; ApplyLayout(); key.Handled = true; }
-    else if (key.KeyCode == KeyCode.F5) { RefreshModels(); key.Handled = true; }
     else if (text.Equals("q", StringComparison.OrdinalIgnoreCase) || key.KeyCode == KeyCode.Esc) { _ = Quit(); key.Handled = true; }
 };
 
@@ -1167,6 +1335,7 @@ _ = Task.Run(async () =>
                     }
                 }
                 if (runner.IsActive || externalServer is not null) UpdateStatus();
+                if (selectedTab == 3) RefreshDiagnostics();
                 if (showingResourceGraph) RefreshLogs();
             });
             await Task.Delay(TimeSpan.FromSeconds(2), monitorCancellation.Token);

@@ -29,20 +29,20 @@ internal static class LltopTheme
         {
             ["midnight"] = new(
                 "Midnight",
-                PanelBorder: new(95, 95, 255),
-                Title: new(95, 255, 255),
-                Hotkey: new(95, 255, 0),
-                Success: new(0, 215, 135),
-                Warning: new(255, 175, 0),
-                Error: new(255, 0, 0),
-                Highlight: new(95, 175, 255),
-                SelectedText: new(255, 255, 175),
-                SelectedBackground: new(95, 95, 255),
-                AnalysisBackground: new(20, 31, 55),
-                AnalysisText: new(225, 235, 255),
-                MemoryFullyOnGpu: new(95, 255, 255),
-                MemoryTight: new(255, 175, 0),
-                MemoryPartialOffload: new(255, 95, 175)),
+                PanelBorder: new(89, 106, 128),
+                Title: new(126, 211, 218),
+                Hotkey: new(150, 169, 191),
+                Success: new(104, 210, 165),
+                Warning: new(245, 190, 101),
+                Error: new(239, 112, 125),
+                Highlight: new(115, 177, 229),
+                SelectedText: new(242, 247, 252),
+                SelectedBackground: new(48, 77, 109),
+                AnalysisBackground: new(20, 31, 45),
+                AnalysisText: new(225, 235, 246),
+                MemoryFullyOnGpu: new(126, 211, 218),
+                MemoryTight: new(245, 190, 101),
+                MemoryPartialOffload: new(232, 137, 173)),
             ["nord"] = new(
                 "Nord",
                 PanelBorder: new(136, 192, 208),
@@ -94,6 +94,7 @@ internal static class LltopTheme
     internal static void Apply(
         IEnumerable<FrameView> frames,
         Label banner,
+        Label headerState,
         ListView profileList,
         LogTextView logView,
         Label status,
@@ -108,6 +109,7 @@ internal static class LltopTheme
             Override(frame, _ => new TuiAttribute(PanelBorder, normal.Background));
 
         Override(banner, _ => new TuiAttribute(Title, normal.Background, TextStyle.Bold));
+        Override(headerState, _ => new TuiAttribute(Highlight, normal.Background, TextStyle.Bold));
         Override(help, _ => new TuiAttribute(Muted, normal.Background, TextStyle.Faint));
         Override(logStatus, _ => new TuiAttribute(Muted, normal.Background, TextStyle.Faint));
 
