@@ -1,9 +1,13 @@
+using System.Text.RegularExpressions;
+
 sealed record GeneratedProfilesResult(int ModelsFound, int ProfilesCreated);
 sealed record ModelInspection(string Path, bool IsRunnable, string Status);
 
 static class FirstRunProfiles
 {
     internal const int ModelSearchDepth = 3;
+    static readonly Regex SplitGgufShardName = new(@"-(?<index>\d+)-of-(?<count>\d+)\.gguf$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     public static IReadOnlyList<string> DiscoverModels(string modelsDirectory, int maxDepth = ModelSearchDepth)
         => InspectModels(modelsDirectory, maxDepth)
@@ -38,6 +42,8 @@ static class FirstRunProfiles
                     if (extension.Equals(".gguf", StringComparison.OrdinalIgnoreCase) ||
                         extension.Equals(".bin", StringComparison.OrdinalIgnoreCase))
                     {
+                        if (extension.Equals(".gguf", StringComparison.OrdinalIgnoreCase) &&
+                            IsNotFirstSplitGgufShard(Path.GetFileName(path))) continue;
                         var inspection = Inspect(path, extension);
                         models.Add(inspection);
                     }
@@ -93,6 +99,15 @@ static class FirstRunProfiles
             while (size >= 1024 && unit < units.Length - 1) { size /= 1024; unit++; }
             return unit == 0 ? $"{bytes} B" : $"{size:0.0} {units[unit]}";
         }
+    }
+
+    static bool IsNotFirstSplitGgufShard(string fileName)
+    {
+        var match = SplitGgufShardName.Match(fileName);
+        if (!match.Success) return false;
+        return !ulong.TryParse(match.Groups["index"].Value, out var index) ||
+            !ulong.TryParse(match.Groups["count"].Value, out var count) ||
+            index != 1 || count < index;
     }
 
     public static GeneratedProfilesResult Generate(AppConfig cfg, IEnumerable<string> modelPaths, ServerCapabilityRecord? capabilities = null)

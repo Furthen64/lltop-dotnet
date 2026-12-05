@@ -24,6 +24,23 @@ public sealed class FirstRunProfilesTests : IDisposable
     }
 
     [Fact]
+    public void DiscoverModels_UsesOnlyFirstShardOfSplitGguf()
+    {
+        const string firstShard = "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf";
+        Write(Path.Combine("Qwen4-35B-A3B-UD-Q4_K_M", "mmproj-F16.gguf"));
+        Write(Path.Combine("Qwen4-35B-A3B-UD-Q4_K_M", "Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf"));
+        Write(Path.Combine("Qwen4-35B-A3B-UD-Q4_K_M", firstShard));
+
+        var result = FirstRunProfiles.ScanAndGenerate(Config());
+        var profiles = new ProfileStore(Config().ProfilesDir).LoadAll().Profiles;
+
+        Assert.Equal(1, result.ModelsFound);
+        Assert.Equal(1, result.ProfilesCreated);
+        Assert.Single(profiles);
+        Assert.Equal(Path.Combine(root, "Qwen4-35B-A3B-UD-Q4_K_M", firstShard), profiles[0].Model);
+    }
+
+    [Fact]
     public void DiscoverModels_RespectsRootLlmIgnorePatterns()
     {
         Write("keep.gguf");
