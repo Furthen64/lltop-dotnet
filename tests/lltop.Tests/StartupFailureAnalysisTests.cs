@@ -5,6 +5,26 @@ public sealed class StartupFailureAnalysisTests : IDisposable
     readonly string dir = Path.Combine(Path.GetTempPath(), "lltop-analysis-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
+    public void FindUnknownArchitecture_ExtractsTheArchitectureFromLlamaServerError()
+    {
+        var architecture = StartupFailureAnalysis.FindUnknownArchitecture([
+            "llama_model_load: error loading model: unknown model architecture: 'qwen4exp'"
+        ]);
+
+        Assert.Equal("qwen4exp", architecture);
+    }
+
+    [Fact]
+    public void FindUnknownArchitecture_ReturnsNullWhenTheErrorIsAbsent()
+    {
+        var architecture = StartupFailureAnalysis.FindUnknownArchitecture([
+            "llama_model_load: error loading model: failed to load model"
+        ]);
+
+        Assert.Null(architecture);
+    }
+
+    [Fact]
     public void ExplainsDiffusionModelAndReadsTheLinkedLog()
     {
         Directory.CreateDirectory(dir);

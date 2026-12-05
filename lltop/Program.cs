@@ -115,7 +115,7 @@ void ApplyLayout()
     var helpHeight = expandedHelp ? 6 : 2;
     help.Height = helpHeight;
     help.Text = expandedHelp
-        ? "NAVIGATION  [↑/↓] Select   [Enter] Start   [q/Esc] Quit\nSERVER      [s] Stop   [K] Force stop   [r] Restart   [p] Preview   [c] Copy command\nPROFILES    [n] New   [e/F2] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune missing-model profiles   [Ctrl+F] Favorite/unfavorite   [Ctrl+R/F5] Find models\nBENCHMARK   [b] Setup/start   [B] Cancel   idle server required   reports → benchmarks_dir\nLOG & RUNS  [g] Resource graph   [l] Toggle follow   [L] Show log path   [↑/PgUp] Pause log follow   [↓/PgDn/End] Resume at bottom   [H] History\nTHEME       [t] Cycle theme ({LltopTheme.CurrentName})   [h/?] Show fewer keys"
+        ? "NAVIGATION  [↑/↓] Select   [Enter] Start   [q/Esc] Quit\nSERVER      [s] Stop   [K] Force stop   [r] Restart   [p] Preview   [c] Show/copy command\nPROFILES    [n] New   [e/F2] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune missing-model profiles   [Ctrl+F] Favorite/unfavorite   [Ctrl+R/F5] Find models\nBENCHMARK   [b] Setup/start   [B] Cancel   idle server required   reports → benchmarks_dir\nLOG & RUNS  [g] Resource graph   [l] Toggle follow   [L] Show log path   [↑/PgUp] Pause log follow   [↓/PgDn/End] Resume at bottom   [H] History\nTHEME       [t] Cycle theme ({LltopTheme.CurrentName})   [h/?] Show fewer keys"
         : $"[Enter] Start   [e/F2] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune\n[n] New   [Ctrl+F] Favorite   [↑/↓] Select   [s] Stop   [g] Graph   [L] Log path   [H] History   [t] Theme: {LltopTheme.CurrentName}   [h/?] All keys   [q] Quit";
     var narrow = win.Viewport.Width is > 0 and < 84;
     var reserved = (narrow ? 20 : 10) + helpHeight + 1;
@@ -393,6 +393,24 @@ void ShowLogPath()
 {
     var path = string.IsNullOrWhiteSpace(externalServer?.LogPath) ? runner.LogPath : externalServer.LogPath;
     MessageBox.Query(app, "Server log file", path.Length == 0 ? "No server log file is available yet." : path, "OK");
+}
+
+void ShowRuntimeCommand(string command)
+{
+    var window = new Window { Title = " Runtime command ", Width = Dim.Percent(98), Height = Dim.Percent(95) };
+#pragma warning disable CS0618
+    var text = new TextView { X = 1, Y = 1, Width = Dim.Fill(2), Height = Dim.Fill(3), ReadOnly = true, WordWrap = true, Text = command };
+#pragma warning restore CS0618
+    var close = new Button { X = 1, Y = Pos.Bottom(text), Text = "Close", IsDefault = true };
+    close.Accepting += (_, _) => app.RequestStop();
+    window.KeyDown += (_, key) =>
+    {
+        if (key.KeyCode != KeyCode.Esc) return;
+        app.RequestStop();
+        key.Handled = true;
+    };
+    window.Add(text, close);
+    app.Run(window);
 }
 
 void PauseLogFollow()
@@ -960,11 +978,16 @@ runner.StateChanged += _ => app.Invoke(() => { ApplyLayout(); RefreshProfileItem
 runner.Exited += exit => app.Invoke(() =>
 {
     var name = runningProfile; runningProfile = "";
+    var unknownArchitecture = exit.Requested ? null : StartupFailureAnalysis.FindUnknownArchitecture(logLines);
     logLines.Clear();
     try { SaveActiveRun(exit); }
     catch (Exception ex) { UpdateStatus($"Could not save run history: {ex.Message}"); }
     RefreshProfileItems(name); RefreshLogs();
     UpdateStatus(exit.Requested ? $"Server stopped (exit {exit.ExitCode})." : $"Server exited with code {exit.ExitCode}." + (exit.Error is null ? "" : $" {exit.Error}"));
+    if (unknownArchitecture is not null)
+        MessageBox.Query(app, "Unsupported model architecture",
+            $"llama-server does not recognize the GGUF architecture '{unknownArchitecture}'.\n\nUse a llama.cpp runtime that supports this architecture, then retry.\n\nLog file:\n{runner.LogPath}",
+            "OK");
 });
 profileList.ValueChanged += (_, _) =>
 {
@@ -1052,7 +1075,12 @@ app.Keyboard.KeyDown += (_, key) =>
     else if (text.Equals("c", StringComparison.OrdinalIgnoreCase))
     {
         var command = (runner.IsActive ? runner.Command : externalServer?.Command ?? (SelectedProfile() is { } p ? FormatPlanCommand(LaunchPlanFor(p, CapabilitiesFor(p))) : "")) ?? "";
-        UpdateStatus(command.Length > 0 && app.Clipboard?.TrySetClipboardData(command) == true ? "Copied launch command to clipboard." : "Clipboard is unavailable.");
+        if (command.Length == 0) UpdateStatus("No runtime command is available.");
+        else
+        {
+            UpdateStatus(app.Clipboard?.TrySetClipboardData(command) == true ? "Copied runtime command to clipboard." : "Clipboard is unavailable; command shown.");
+            ShowRuntimeCommand(command);
+        }
         key.Handled = true;
     }
     else if (text == "b") { _ = RunBenchmark(); key.Handled = true; }

@@ -1,7 +1,22 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 internal static class StartupFailureAnalysis
 {
+    static readonly Regex UnknownArchitectureError = new(
+        @"unknown model architecture:\s*['""](?<architecture>[^'""]+)['""]",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    internal static string? FindUnknownArchitecture(IEnumerable<string> logLines)
+    {
+        foreach (var line in logLines)
+        {
+            var match = UnknownArchitectureError.Match(line);
+            if (match.Success) return match.Groups["architecture"].Value;
+        }
+        return null;
+    }
+
     public static string Create(Profile profile, RunRecord run, string logsDirectory)
     {
         var lines = new List<string>
