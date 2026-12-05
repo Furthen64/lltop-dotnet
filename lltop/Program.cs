@@ -97,18 +97,37 @@ var metrics = new Label { X = 1, Y = 0, Width = Dim.Fill(2), Height = Dim.Fill()
 var readingProgress = new RequestMetricsView { X = 1, Y = 0, Width = Dim.Fill(2) };
 metricsFrame.Add(readingProgress, metrics);
 var help = new Label { X = 1, Y = Pos.Bottom(statusFrame), Width = Dim.Fill(2), Height = 3,
-    Text = "[F1–F5] Sections   [Enter] Start   [e] Edit profile   [n] New   [q] Quit" };
+    Text = "Click a tab   [Enter] Start   [e] Edit profile   [n] New   [q] Quit" };
 var resourceStrip = new ResourceStripView { X = 1, Y = Pos.Bottom(help), Width = Dim.Fill(2) };
 
 var sectionPage = new FrameView { X = 0, Y = 2, Width = Dim.Fill(), Height = Dim.Fill(3), Visible = false };
 var editPage = new View { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), Visible = false };
-var serverPathLabel = new Label { X = 2, Y = 2, Width = 20, Text = "llama-server binary" };
-var serverPathField = new TextField { X = 23, Y = 2, Width = Dim.Fill(4), Text = cfg.LlamaServer };
-var modelsPathLabel = new Label { X = 2, Y = 5, Width = 20, Text = "Models directory" };
-var modelsPathField = new TextField { X = 23, Y = 5, Width = Dim.Fill(4), Text = cfg.ModelsDir };
-var saveConfigButton = new Button { X = 2, Y = 8, Text = "Save settings" };
-var configMessage = new Label { X = 2, Y = 10, Width = Dim.Fill(4), Height = 2, Text = "Changes apply to future launches. Profile-specific server paths still take precedence." };
-editPage.Add(serverPathLabel, serverPathField, modelsPathLabel, modelsPathField, saveConfigButton, configMessage);
+var initialServerFolder = string.IsNullOrWhiteSpace(cfg.LlamaServer)
+    ? cfg.ModelsDir
+    : Directory.Exists(cfg.LlamaServer) ? cfg.LlamaServer : Path.GetDirectoryName(cfg.LlamaServer) ?? cfg.ModelsDir;
+var serverPathLabel = new Label { X = 2, Y = 2, Width = 22, Text = "llama.cpp folder" };
+var serverPathField = new TextField { X = 25, Y = 2, Width = Dim.Fill(4), Text = initialServerFolder };
+var serverSearchStatus = new Label { X = 2, Y = 4, Width = Dim.Fill(4), Height = 1, Text = "Enter a build/install folder to find llama-server." };
+var serverCandidateLabel = new Label { X = 2, Y = 6, Text = "Found binaries · choose the one to use" };
+var serverCandidateItems = new ObservableCollection<string>();
+var serverCandidateList = new ListView { X = 2, Y = 7, Width = Dim.Percent(44), Height = Dim.Fill(14) };
+serverCandidateList.SetSource(serverCandidateItems);
+var serverMetadataFrame = new FrameView { Title = " Selected llama-server ", X = Pos.Right(serverCandidateList) + 1, Y = 7, Width = Dim.Fill(4), Height = Dim.Fill(14) };
+#pragma warning disable CS0618
+var serverMetadataText = new TextView { X = 1, Y = 0, Width = Dim.Fill(2), Height = Dim.Fill(1), ReadOnly = true, WordWrap = true, Text = "Choose a discovered binary to inspect its file and build metadata." };
+#pragma warning restore CS0618
+serverMetadataFrame.Add(serverMetadataText);
+var modelsPathLabel = new Label { X = 2, Y = Pos.AnchorEnd(11), Width = 22, Text = "Models directory" };
+var modelsPathField = new TextField { X = 25, Y = Pos.AnchorEnd(11), Width = Dim.Fill(4), Text = cfg.ModelsDir };
+var saveConfigButton = new Button { X = 2, Y = Pos.AnchorEnd(7), Text = "Save settings", Enabled = false };
+var configMessage = new Label { X = 2, Y = Pos.AnchorEnd(4), Width = Dim.Fill(4), Height = 2, Text = "Search includes subfolders. Profile-specific server paths still take precedence." };
+editPage.Add(serverPathLabel, serverPathField, serverSearchStatus, serverCandidateLabel, serverCandidateList, serverMetadataFrame, modelsPathLabel, modelsPathField, saveConfigButton, configMessage);
+var serverCandidates = new List<string>();
+var selectedServerBinary = "";
+var updatingServerCandidates = false;
+var serverMetadataGeneration = 0;
+CancellationTokenSource? serverSearchCancellation = null;
+var serverSearchGeneration = 0;
 
 var crashesPage = new View { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), Visible = false };
 var crashItems = new ObservableCollection<string>();
@@ -124,7 +143,7 @@ var diagnosticsPage = new View { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.
 #pragma warning disable CS0618
 var diagnosticsText = new TextView { X = 2, Y = 1, Width = Dim.Fill(4), Height = Dim.Fill(2), ReadOnly = true, WordWrap = true };
 var aboutText = new TextView { X = 2, Y = 1, Width = Dim.Fill(4), Height = Dim.Fill(2), ReadOnly = true, WordWrap = true,
-    Text = $"lltop\nLocal llama.cpp server control center\nVersion {System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "development"}\n\nManage server profiles, launch local models, inspect live telemetry, and review run history.\n\nSections: click a tab or press F1–F5 · q quit\nMain: Enter start · e edit profile · n create profile · s stop · g resource graph\nTheme: {LltopTheme.CurrentName} · Configuration: {AppConfig.ConfigPath}" };
+    Text = $"lltop\nLocal llama.cpp server control center\nVersion {System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "development"}\n\nManage server profiles, launch local models, inspect live telemetry, and review run history.\n\nClick a tab to switch sections · q quit\nMain: Enter start · e edit profile · n create profile · s stop · g resource graph\nTheme: {LltopTheme.CurrentName} · Configuration: {AppConfig.ConfigPath}" };
 #pragma warning restore CS0618
 var aboutPage = new View { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), Visible = false };
 aboutPage.Add(aboutText);
@@ -151,10 +170,10 @@ void ApplyLayout()
     var helpHeight = expandedHelp && selectedTab == 0 ? 6 : selectedTab == 0 ? 2 : 1;
     help.Height = helpHeight;
     help.Text = selectedTab != 0
-        ? "F1 Main   F2 Edit llama.cpp   F3 Crashes   F4 Diagnostics   F5 About   q Quit"
+        ? "Click a tab or focus the tab row and use ←/→   q Quit"
         : expandedHelp
-        ? "NAVIGATION  [F1–F5] Sections   [↑/↓] Select   [Enter] Start   [q/Esc] Quit\nSERVER      [s] Stop   [K] Force stop   [r] Restart   [p] Preview   [c] Show/copy command\nPROFILES    [n] New   [e] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune missing-model profiles   [Ctrl+F] Favorite/unfavorite   [Ctrl+R] Find models\nBENCHMARK   [b] Setup/start   [B] Cancel   idle server required   reports → benchmarks_dir\nLOG & RUNS  [g] Resource graph   [l] Toggle follow   [L] Show log path   [↑/PgUp] Pause log follow   [↓/PgDn/End] Resume at bottom   [H] History\nTHEME       [t] Cycle theme ({LltopTheme.CurrentName})   [h/?] Show fewer keys"
-        : $"[F1–F5] Sections   [Enter] Start   [e] Edit profile   [n] New   [↑/↓] Select\n[s] Stop   [g] Graph   [H] History   [h/?] All keys   [q] Quit";
+        ? "NAVIGATION  [←/→] Sections   [↑/↓] Select   [Enter] Start   [q/Esc] Quit\nSERVER      [s] Stop   [K] Force stop   [r] Restart   [p] Preview   [c] Show/copy command\nPROFILES    [n] New   [e] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune missing-model profiles   [Ctrl+F] Favorite/unfavorite   [Ctrl+R] Find models\nBENCHMARK   [b] Setup/start   [B] Cancel   idle server required   reports → benchmarks_dir\nLOG & RUNS  [g] Resource graph   [l] Toggle follow   [L] Show log path   [↑/PgUp] Pause log follow   [↓/PgDn/End] Resume at bottom   [H] History\nTHEME       [t] Cycle theme ({LltopTheme.CurrentName})   [h/?] Show fewer keys"
+        : $"Click tabs   [Enter] Start   [e] Edit profile   [n] New   [↑/↓] Select\n[s] Stop   [g] Graph   [H] History   [h/?] All keys   [q] Quit";
     var narrow = win.Viewport.Width is > 0 and < 84;
     var reserved = (narrow ? 20 : 10) + helpHeight + 1;
     if (narrow)
@@ -237,6 +256,128 @@ void RefreshDiagnostics()
         $"CURRENT SESSION\nManaged state  {runner.State}\nExternal       {(externalServer is null ? "none" : $"{externalServer.Host}:{externalServer.Port} · {externalServer.State}")}\nProfile        {profile?.Name ?? "none selected"}\nCPU            {(snapshot.CpuUsagePercent is { } cpu ? $"{cpu:F1}%" : "unavailable")}\nRAM            {(snapshot.SystemRamUsedBytes is { } used && snapshot.SystemRamTotalBytes is { } total ? $"{used / 1073741824d:F1} / {total / 1073741824d:F1} GiB" : "unavailable")}\nGPU            {snapshot.GpuName ?? "unavailable"}\nVRAM           {(snapshot.VramUsedBytes is { } vram && snapshot.VramTotalBytes is { } vramTotal ? $"{vram / 1073741824d:F1} / {vramTotal / 1073741824d:F1} GiB" : "unavailable")}\n\nLast telemetry  {snapshot.Timestamp.LocalDateTime:HH:mm:ss}";
 }
 
+void UpdateSelectedServerBinary()
+{
+    var generation = ++serverMetadataGeneration;
+    if (serverCandidateList.SelectedItem is not int index || index < 0 || index >= serverCandidates.Count)
+    {
+        selectedServerBinary = "";
+        saveConfigButton.Enabled = false;
+        serverMetadataText.Text = "Choose a discovered binary to inspect its file and build metadata.";
+        return;
+    }
+    selectedServerBinary = serverCandidates[index];
+    saveConfigButton.Enabled = File.Exists(selectedServerBinary);
+    var root = AppConfig.Expand(serverPathField.Text.Trim());
+    serverSearchStatus.Text = $"Selected: {Path.GetRelativePath(root, selectedServerBinary)}";
+
+    try
+    {
+        var file = new FileInfo(selectedServerBinary);
+        serverMetadataText.Text = $"Path\n{file.FullName}\n\nFile size  {file.Length / 1048576d:F1} MiB\nModified   {file.LastWriteTime:yyyy-MM-dd HH:mm:ss}\n\nProbing llama.cpp version, backend, and supported options…";
+    }
+    catch (Exception ex) { serverMetadataText.Text = $"File metadata unavailable: {ex.Message}"; }
+    _ = LoadServerMetadataAsync(selectedServerBinary, generation);
+}
+
+async Task LoadServerMetadataAsync(string binaryPath, int generation)
+{
+    try
+    {
+        var capability = await capabilityCache.GetAsync(binaryPath);
+        app.Invoke(() =>
+        {
+            if (generation != serverMetadataGeneration || !binaryPath.Equals(selectedServerBinary, StringComparison.Ordinal)) return;
+            var version = string.IsNullOrWhiteSpace(capability.VersionText) ? "unavailable" : capability.VersionText.Trim();
+            serverMetadataText.Text =
+                $"Path\n{binaryPath}\n\nVersion\n{version}\n\nBuild       {capability.BuildSummary}\nBackend     {(capability.Backend.Length == 0 ? "unknown" : capability.Backend)}\nGPU         {(capability.GpuName.Length == 0 ? "not reported" : capability.GpuName)}\nCompute     {(capability.ComputeCapability.Length == 0 ? "not reported" : capability.ComputeCapability)}\nOptions     {capability.SupportedOptions.Count} detected\nProbe       version {(capability.VersionProbeSucceeded ? "ok" : "unavailable")}, help {(capability.HelpProbeSucceeded ? "ok" : "unavailable")}\nCompatibility  {capability.CompatibilityMode}" +
+                (string.IsNullOrWhiteSpace(capability.ProbeMessage) ? "" : $"\n\nProbe note\n{capability.ProbeMessage}");
+        });
+    }
+    catch (Exception ex)
+    {
+        try
+        {
+            app.Invoke(() =>
+            {
+                if (generation == serverMetadataGeneration && binaryPath.Equals(selectedServerBinary, StringComparison.Ordinal))
+                    serverMetadataText.Text = $"Could not inspect this binary.\n\n{ex.Message}";
+            });
+        }
+        catch { }
+    }
+}
+
+async Task SearchServerBinariesAsync(string root, int generation, CancellationToken cancellationToken)
+{
+    try
+    {
+        await Task.Delay(300, cancellationToken);
+        var matches = await Task.Run(() => LlamaServerFinder.Find(root, cancellationToken), cancellationToken);
+        app.Invoke(() =>
+        {
+            if (cancellationToken.IsCancellationRequested || generation != serverSearchGeneration || selectedTab != 1) return;
+            serverCandidates = matches.ToList();
+            updatingServerCandidates = true;
+            serverCandidateItems.Clear();
+            foreach (var path in serverCandidates) serverCandidateItems.Add(Path.GetRelativePath(root, path));
+            var preferred = serverCandidates.FindIndex(path => path.Equals(cfg.LlamaServer, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+            if (serverCandidates.Count > 0) serverCandidateList.SelectedItem = preferred >= 0 ? preferred : 0;
+            updatingServerCandidates = false;
+            if (serverCandidates.Count == 0)
+            {
+                selectedServerBinary = "";
+                saveConfigButton.Enabled = false;
+                serverSearchStatus.Text = "No llama-server binary found in this folder or its subfolders.";
+            }
+            else
+            {
+                UpdateSelectedServerBinary();
+                serverCandidateLabel.Text = $"Found {serverCandidates.Count} llama-server entr{(serverCandidates.Count == 1 ? "y" : "ies")} · choose one";
+            }
+        });
+    }
+    catch (OperationCanceledException) { }
+    catch (Exception ex)
+    {
+        try
+        {
+            app.Invoke(() =>
+            {
+                if (generation != serverSearchGeneration || selectedTab != 1) return;
+                updatingServerCandidates = false;
+                serverSearchStatus.Text = $"Search failed: {ex.Message}";
+            });
+        }
+        catch { }
+    }
+}
+
+void QueueServerSearch(string enteredPath)
+{
+    serverSearchCancellation?.Cancel();
+    serverSearchCancellation?.Dispose();
+    serverSearchCancellation = new CancellationTokenSource();
+    var token = serverSearchCancellation.Token;
+    var generation = ++serverSearchGeneration;
+    serverCandidates.Clear();
+    serverCandidateItems.Clear();
+    selectedServerBinary = "";
+    serverCandidateLabel.Text = "Found binaries · choose the one to use";
+    saveConfigButton.Enabled = false;
+
+    string root;
+    try { root = AppConfig.Expand(enteredPath.Trim()); }
+    catch (Exception ex) { serverSearchStatus.Text = $"Invalid folder path: {ex.Message}"; return; }
+    if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+    {
+        serverSearchStatus.Text = "Enter an existing folder; subfolders will be searched automatically.";
+        return;
+    }
+    serverSearchStatus.Text = $"Searching {root} and its subfolders…";
+    _ = SearchServerBinariesAsync(root, generation, token);
+}
+
 void SelectTab(int index)
 {
     selectedTab = Math.Clamp(index, 0, 4);
@@ -249,11 +390,18 @@ void SelectTab(int index)
     diagnosticsPage.Visible = selectedTab == 3;
     aboutPage.Visible = selectedTab == 4;
     ApplyLayout();
+    if (selectedTab == 1) QueueServerSearch(serverPathField.Text);
+    else serverSearchCancellation?.Cancel();
     if (selectedTab == 2) RefreshCrashes();
     if (selectedTab == 3) RefreshDiagnostics();
 }
 
 tabStrip.SelectedIndexChanged += SelectTab;
+serverPathField.ValueChanged += (_, _) => QueueServerSearch(serverPathField.Text);
+serverCandidateList.ValueChanged += (_, _) =>
+{
+    if (!updatingServerCandidates) UpdateSelectedServerBinary();
+};
 crashList.ValueChanged += (_, _) => RefreshCrashDetail();
 void AnalyzeSelectedCrash()
 {
@@ -268,9 +416,10 @@ saveConfigButton.Accepting += (_, _) =>
 {
     try
     {
-        if (string.IsNullOrWhiteSpace(serverPathField.Text) || string.IsNullOrWhiteSpace(modelsPathField.Text))
-            throw new InvalidOperationException("Both paths are required.");
-        cfg.LlamaServer = AppConfig.Expand(serverPathField.Text.Trim());
+        if (string.IsNullOrWhiteSpace(selectedServerBinary) || !File.Exists(selectedServerBinary))
+            throw new InvalidOperationException("Choose a discovered llama-server binary first.");
+        if (string.IsNullOrWhiteSpace(modelsPathField.Text)) throw new InvalidOperationException("The models directory is required.");
+        cfg.LlamaServer = selectedServerBinary;
         cfg.ModelsDir = AppConfig.Expand(modelsPathField.Text.Trim());
         cfg.Save();
         _ = capabilityCache.RefreshAsync(cfg.LlamaServer);
@@ -288,6 +437,7 @@ void RefreshProfileItems(string? selectName = null)
     // call back into this method before the current refresh has finished. Ignore that
     // nested notification; the outer refresh already has the latest profile state.
     if (refreshingProfileItems) return;
+    var preserveName = !string.IsNullOrWhiteSpace(selectName) ? selectName : SelectedProfile()?.Name;
     refreshingProfileItems = true;
     try
     {
@@ -321,7 +471,7 @@ void RefreshProfileItems(string? selectName = null)
         if (profiles.Count == 0) { selected = 0; profileList.SelectedItem = 0; }
         else
         {
-            var match = selectName is null ? -1 : profiles.FindIndex(p => p.Name.Equals(selectName, StringComparison.OrdinalIgnoreCase));
+            var match = preserveName is null ? -1 : profiles.FindIndex(p => p.Name.Equals(preserveName, StringComparison.OrdinalIgnoreCase));
             selected = Math.Clamp(match >= 0 ? match : selected, 0, profiles.Count - 1);
             selectedProfileListItem = UiText.ProfileListItem(selected, profiles.Count, profiles.Count(p => p.Favorite));
             profileList.SelectedItem = selectedProfileListItem;
@@ -474,7 +624,7 @@ void RefreshLogs()
     }
     var showingBenchmark = benchmarkActive && activeBenchmark is not null;
     var showingLogs = !showingBenchmark && (runner.IsActive || externalServer is not null || logLines.Count > 0);
-    logFrame.Title = showingBenchmark ? " Benchmark progress " : showingLogs ? " Live log " : " Profile overview ";
+    logFrame.Title = showingBenchmark ? " Benchmark progress " : showingLogs ? (runner.IsActive || externalServer is not null ? " Live log " : " Last run log ") : " Profile overview ";
     logView.Text = showingBenchmark
         ? FormatBenchmarkProgress(activeBenchmark!)
         : showingLogs
@@ -584,7 +734,7 @@ void ResumeLogFollowWhenIdle()
 
 string FormatProfileOverview(Profile? profile)
 {
-    if (profile is null) return "No profile selected.\n\nPress n to create one or F5 to find local models.";
+    if (profile is null) return "No profile selected.\n\nPress n to create one or Ctrl+R to find local models.";
     var name = Path.GetFileName(profile.Model);
     var size = ModelSize(profile.Model);
     var architecture = "unknown";
@@ -1125,7 +1275,6 @@ runner.Exited += exit => app.Invoke(() =>
 {
     var name = runningProfile; runningProfile = "";
     var unknownArchitecture = exit.Requested ? null : StartupFailureAnalysis.FindUnknownArchitecture(logLines);
-    logLines.Clear();
     try { SaveActiveRun(exit); }
     catch (Exception ex) { UpdateStatus($"Could not save run history: {ex.Message}"); }
     RefreshProfileItems(name); RefreshLogs();
@@ -1162,16 +1311,6 @@ app.Keyboard.KeyDown += (_, key) =>
 {
     if (!ReferenceEquals(app.TopRunnableView, win)) return;
     var text = key.AsGrapheme;
-    var requestedTab = key.KeyCode switch
-    {
-        KeyCode.F1 => 0,
-        KeyCode.F2 => 1,
-        KeyCode.F3 => 2,
-        KeyCode.F4 => 3,
-        KeyCode.F5 => 4,
-        _ => -1
-    };
-    if (requestedTab >= 0) { SelectTab(requestedTab); key.Handled = true; return; }
     if (tabStrip.HasFocus && (key.KeyCode is KeyCode.CursorLeft or KeyCode.CursorRight))
     {
         SelectTab((selectedTab + (key.KeyCode == KeyCode.CursorLeft ? 4 : 1)) % 5);
@@ -1351,6 +1490,7 @@ _ = Task.Run(async () =>
 _ = Task.Run(async () => { await Task.Delay(50); app.Invoke(() => RefreshProfileItems(runningProfile)); });
 app.Run(win);
 monitorCancellation.Cancel();
+serverSearchCancellation?.Cancel();
 
 static bool EditProfile(IApplication app, Profile profile, string title)
 {
@@ -1509,7 +1649,7 @@ static bool EditProfile(IApplication app, Profile profile, string title)
 
     var message = new Label { X = 2, Y = Pos.AnchorEnd(1), Width = Dim.Fill(28), Text = "Select a tab with its header, Ctrl+Tab, or Ctrl+PageUp/PageDown." };
     var defaults = new Button { X = Pos.AnchorEnd(37), Y = Pos.AnchorEnd(1), Text = "Default settings" };
-    var save = new Button { X = Pos.AnchorEnd(18), Y = Pos.AnchorEnd(1), Text = "Save", IsDefault = true };
+    var save = new Button { X = Pos.AnchorEnd(20), Y = Pos.AnchorEnd(1), Text = "Save", IsDefault = true };
     var cancel = new Button { X = Pos.Right(save) + 1, Y = Pos.AnchorEnd(1), Text = "Cancel" };
     dialog.Add(message, defaults, save, cancel);
     var accepted = false;
