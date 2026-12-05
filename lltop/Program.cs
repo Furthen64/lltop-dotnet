@@ -115,8 +115,8 @@ void ApplyLayout()
     var helpHeight = expandedHelp ? 6 : 2;
     help.Height = helpHeight;
     help.Text = expandedHelp
-        ? "NAVIGATION  [↑/↓] Select   [Enter] Start   [q/Esc] Quit\nSERVER      [s] Stop   [K] Force stop   [r] Restart   [p] Preview   [c] Copy command\nPROFILES    [n] New   [e/F2] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune missing-model profiles   [Ctrl+F] Favorite/unfavorite   [Ctrl+R/F5] Find models\nBENCHMARK   [b] Setup/start   [B] Cancel   idle server required   reports → benchmarks_dir\nLOG & RUNS  [g] Resource graph   [l] Toggle follow   [↑/PgUp] Pause log follow   [↓/PgDn/End] Resume at bottom   [H] History\nTHEME       [t] Cycle theme ({LltopTheme.CurrentName})   [h/?] Show fewer keys"
-        : $"[Enter] Start   [e/F2] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune\n[n] New   [Ctrl+F] Favorite   [↑/↓] Select   [s] Stop   [g] Graph   [H] History   [t] Theme: {LltopTheme.CurrentName}   [h/?] All keys   [q] Quit";
+        ? "NAVIGATION  [↑/↓] Select   [Enter] Start   [q/Esc] Quit\nSERVER      [s] Stop   [K] Force stop   [r] Restart   [p] Preview   [c] Copy command\nPROFILES    [n] New   [e/F2] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune missing-model profiles   [Ctrl+F] Favorite/unfavorite   [Ctrl+R/F5] Find models\nBENCHMARK   [b] Setup/start   [B] Cancel   idle server required   reports → benchmarks_dir\nLOG & RUNS  [g] Resource graph   [l] Toggle follow   [L] Show log path   [↑/PgUp] Pause log follow   [↓/PgDn/End] Resume at bottom   [H] History\nTHEME       [t] Cycle theme ({LltopTheme.CurrentName})   [h/?] Show fewer keys"
+        : $"[Enter] Start   [e/F2] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune\n[n] New   [Ctrl+F] Favorite   [↑/↓] Select   [s] Stop   [g] Graph   [L] Log path   [H] History   [t] Theme: {LltopTheme.CurrentName}   [h/?] All keys   [q] Quit";
     var narrow = win.Viewport.Width is > 0 and < 84;
     var reserved = (narrow ? 20 : 10) + helpHeight + 1;
     if (narrow)
@@ -387,6 +387,12 @@ void UpdateLogStatus()
         ? "FOLLOWING"
         : $"PAUSED — End/PgDn resumes · auto-resumes in {Math.Max(0, 60 - (int)(DateTimeOffset.Now - logAutoScrollPausedAt!.Value).TotalSeconds)}s";
     logStatus.Text = $"LOG  {source}  ·  {mode}";
+}
+
+void ShowLogPath()
+{
+    var path = string.IsNullOrWhiteSpace(externalServer?.LogPath) ? runner.LogPath : externalServer.LogPath;
+    MessageBox.Query(app, "Server log file", path.Length == 0 ? "No server log file is available yet." : path, "OK");
 }
 
 void PauseLogFollow()
@@ -1052,7 +1058,8 @@ app.Keyboard.KeyDown += (_, key) =>
     else if (text == "b") { _ = RunBenchmark(); key.Handled = true; }
     else if (text == "B") { CancelBenchmark(); key.Handled = true; }
     else if (text.Equals("t", StringComparison.OrdinalIgnoreCase)) { CycleTheme(); key.Handled = true; }
-    else if (text.Equals("l", StringComparison.OrdinalIgnoreCase))
+    else if (text == "L") { ShowLogPath(); key.Handled = true; }
+    else if (text == "l")
     {
         if (logAutoScroll) PauseLogFollow(); else ResumeLogFollow();
         UpdateStatus($"Log auto-scroll = {logAutoScroll}."); key.Handled = true;
