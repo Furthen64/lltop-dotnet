@@ -110,13 +110,14 @@ var serverPathField = new TextField { X = 25, Y = 2, Width = Dim.Fill(4), Text =
 var serverSearchStatus = new Label { X = 2, Y = 4, Width = Dim.Fill(4), Height = 1, Text = "Enter a build/install folder to find llama-server." };
 var serverCandidateLabel = new Label { X = 2, Y = 6, Text = "Found binaries · choose the one to use" };
 var serverCandidateItems = new ObservableCollection<string>();
-var serverCandidateList = new ListView { X = 2, Y = 7, Width = Dim.Percent(44), Height = Dim.Fill(14) };
+var serverCandidateList = new ListView { X = 2, Y = 7, Width = Dim.Fill(4), Height = 5 };
 serverCandidateList.SetSource(serverCandidateItems);
-var serverMetadataFrame = new FrameView { Title = " Selected llama-server ", X = Pos.Right(serverCandidateList) + 1, Y = 7, Width = Dim.Fill(4), Height = Dim.Fill(14) };
+var serverMetadataFrame = new FrameView { Title = " Selected llama-server ", X = 2, Y = Pos.Bottom(serverCandidateList) + 1, Width = Dim.Fill(4), Height = Dim.Fill(14) };
 #pragma warning disable CS0618
 var serverMetadataText = new TextView { X = 1, Y = 0, Width = Dim.Fill(2), Height = Dim.Fill(1), ReadOnly = true, WordWrap = true, Text = "Choose a discovered binary to inspect its file and build metadata." };
 #pragma warning restore CS0618
 serverMetadataFrame.Add(serverMetadataText);
+LltopTheme.ApplyAnalysis(serverMetadataText);
 var modelsPathLabel = new Label { X = 2, Y = Pos.AnchorEnd(11), Width = 22, Text = "Models directory" };
 var modelsPathField = new TextField { X = 25, Y = Pos.AnchorEnd(11), Width = Dim.Fill(4), Text = cfg.ModelsDir };
 var saveConfigButton = new Button { X = 2, Y = Pos.AnchorEnd(7), Text = "Save settings", Enabled = false };
