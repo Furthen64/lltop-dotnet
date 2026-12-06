@@ -632,7 +632,8 @@ void RefreshLogs()
         : showingLogs
         ? logLines.Count == 0 ? "Starting server; waiting for output…" : string.Join('\n', logLines)
         : FormatProfileOverview(SelectedProfile());
-    if (logAutoScroll) logView.MoveEnd();
+    if (!showingLogs && !showingBenchmark) logView.MoveHome();
+    else if (logAutoScroll) logView.MoveEnd();
     else logView.ScrollTo(new System.Drawing.Point(0, Math.Clamp(logScrollRow, 0, Math.Max(0, logLines.Count - 1))));
     UpdateLogStatus();
 }
