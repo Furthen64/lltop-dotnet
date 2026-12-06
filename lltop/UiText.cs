@@ -1,7 +1,7 @@
 static class UiText
 {
     public static string ProfileGlyph(bool isBroken, bool isRunning) =>
-        isBroken ? "💥" : isRunning ? "●" : "○";
+        isBroken ? "!" : isRunning ? "●" : "○";
 
     public sealed record ProfileRowData(string Marker, bool Vision, string Name, IReadOnlyList<string> Tags, string ModelSize, string MmSize)
     {
@@ -38,9 +38,7 @@ static class UiText
         width = Math.Max(12, width);
         var parts = source.Select(r =>
         {
-            var prefix = r.Marker == "💥"
-                ? r.Marker + " " + (r.Vision ? "[V]" : "   ")
-                : r.Marker + " " + (r.Vision ? "[V] " : "    ");
+            var prefix = r.Marker + " " + (r.Vision ? "[V] " : "    ");
             return (R: r, Prefix: prefix);
         }).ToList();
         if (parts.Count == 0) return lines;

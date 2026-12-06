@@ -93,7 +93,6 @@ internal static class LltopTheme
 
     internal static void Apply(
         IEnumerable<FrameView> frames,
-        Label banner,
         Label headerState,
         ListView profileList,
         LogTextView logView,
@@ -108,7 +107,6 @@ internal static class LltopTheme
         foreach (var frame in frames)
             Override(frame, _ => new TuiAttribute(PanelBorder, normal.Background));
 
-        Override(banner, _ => new TuiAttribute(Title, normal.Background, TextStyle.Bold));
         Override(headerState, _ => new TuiAttribute(Highlight, normal.Background, TextStyle.Bold));
         Override(help, _ => new TuiAttribute(Muted, normal.Background, TextStyle.Faint));
         Override(logStatus, _ => new TuiAttribute(Muted, normal.Background, TextStyle.Faint));

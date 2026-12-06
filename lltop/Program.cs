@@ -78,18 +78,17 @@ var selectedTab = 0;
 using var monitorCancellation = new CancellationTokenSource();
 _ = capabilityCache.RefreshAsync(cfg.LlamaServer);
 
-var win = new Window { Title = " lltop ", X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill() };
-var banner = new Label { X = 1, Y = 0, Width = Dim.Fill(18), Text = "LLTOP  /  LOCAL INFERENCE CONTROL" };
+var win = new Window { Title = "", X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill() };
 var headerState = new Label { X = Pos.AnchorEnd(17), Y = 0, Width = 15, Text = "○ SERVER IDLE" };
-var tabStrip = new AppTabStrip { X = 1, Y = 1, Width = Dim.Fill(2) };
-var profileFrame = new FrameView { Title = " Profiles ", X = 0, Y = 2, Width = Dim.Percent(34), Height = Dim.Fill(13) };
-var logFrame = new FrameView { Title = " Profile overview ", X = Pos.Right(profileFrame), Y = 2, Width = Dim.Fill(), Height = Dim.Fill(13) };
+var tabStrip = new AppTabStrip { X = 1, Y = 0, Width = Dim.Fill(2) };
+var profileFrame = new FrameView { Title = " Profiles ", X = 0, Y = 1, Width = Dim.Percent(34), Height = Dim.Fill(13) };
+var logFrame = new FrameView { Title = " Profile overview ", X = Pos.Right(profileFrame), Y = 1, Width = Dim.Fill(), Height = Dim.Fill(13) };
 var profileHeader = new Label { X = 0, Y = 0, Width = Dim.Fill(), Height = 1 };
 var profileList = new ListView { X = 0, Y = 1, Width = Dim.Fill(), Height = Dim.Fill(1) };
 var logView = new LogTextView { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(1), ReadOnly = true, WordWrap = false, Text = "Waiting for a server launch…" };
 var logStatus = new Label { X = 0, Y = Pos.AnchorEnd(1), Width = Dim.Fill(), Height = 1 };
 profileFrame.Add(profileHeader, profileList); logFrame.Add(logView, logStatus);
-var statusFrame = new FrameView { Title = " Selected profile / server ", X = 0, Y = Pos.Bottom(profileFrame), Width = Dim.Percent(34), Height = 10 };
+var statusFrame = new FrameView { Title = " Server session ", X = 0, Y = Pos.Bottom(profileFrame), Width = Dim.Percent(34), Height = 10 };
 var status = new Label { X = 1, Y = 0, Width = Dim.Fill(2), Height = Dim.Fill(), Text = "Loading…" };
 statusFrame.Add(status);
 var metricsFrame = new FrameView { Title = " Metrics ", X = Pos.Right(statusFrame), Y = Pos.Bottom(logFrame), Width = Dim.Fill(), Height = 10 };
@@ -100,7 +99,7 @@ var help = new Label { X = 1, Y = Pos.Bottom(statusFrame), Width = Dim.Fill(2), 
     Text = "Click a tab   [Enter] Start   [e] Edit profile   [n] New   [q] Quit" };
 var resourceStrip = new ResourceStripView { X = 1, Y = Pos.Bottom(help), Width = Dim.Fill(2) };
 
-var sectionPage = new FrameView { X = 0, Y = 2, Width = Dim.Fill(), Height = Dim.Fill(3), Visible = false };
+var sectionPage = new FrameView { X = 0, Y = 1, Width = Dim.Fill(), Height = Dim.Fill(3), Visible = false };
 var editPage = new View { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), Visible = false };
 var initialServerFolder = string.IsNullOrWhiteSpace(cfg.LlamaServer)
     ? cfg.ModelsDir
@@ -151,8 +150,8 @@ aboutPage.Add(aboutText);
 diagnosticsPage.Add(diagnosticsText);
 sectionPage.Add(editPage, crashesPage, diagnosticsPage, aboutPage);
 
-win.Add(banner, headerState, tabStrip, profileFrame, logFrame, statusFrame, metricsFrame, sectionPage, help, resourceStrip);
-LltopTheme.Apply([profileFrame, logFrame, statusFrame, metricsFrame], banner, headerState, profileList, logView, status, metrics, help, logStatus, readingProgress);
+win.Add(tabStrip, headerState, profileFrame, logFrame, statusFrame, metricsFrame, sectionPage, help, resourceStrip);
+LltopTheme.Apply([profileFrame, logFrame, statusFrame, metricsFrame], headerState, profileList, logView, status, metrics, help, logStatus, readingProgress);
 
 ISystemResourceProvider resourceProvider = OperatingSystem.IsLinux()
     ? new LinuxSystemResourceProvider(
@@ -168,19 +167,19 @@ var benchmarkRunner = new BenchmarkRunner(
 
 void ApplyLayout()
 {
-    var helpHeight = expandedHelp && selectedTab == 0 ? 6 : selectedTab == 0 ? 2 : 1;
+    var helpHeight = expandedHelp && selectedTab == 0 ? 6 : 1;
     help.Height = helpHeight;
     help.Text = selectedTab != 0
         ? "Click a tab or focus the tab row and use ←/→   q Quit"
         : expandedHelp
         ? "NAVIGATION  [←/→] Sections   [↑/↓] Select   [Enter] Start   [q/Esc] Quit\nSERVER      [s] Stop   [K] Force stop   [r] Restart   [p] Preview   [c] Show/copy command\nPROFILES    [n] New   [e] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune missing-model profiles   [Ctrl+F] Favorite/unfavorite   [Ctrl+R] Find models\nBENCHMARK   [b] Setup/start   [B] Cancel   idle server required   reports → benchmarks_dir\nLOG & RUNS  [g] Resource graph   [l] Toggle follow   [L] Show log path   [↑/PgUp] Pause log follow   [↓/PgDn/End] Resume at bottom   [H] History\nTHEME       [t] Cycle theme ({LltopTheme.CurrentName})   [h/?] Show fewer keys"
-        : $"Click tabs   [Enter] Start   [e] Edit profile   [n] New   [↑/↓] Select\n[s] Stop   [g] Graph   [H] History   [h/?] All keys   [q] Quit";
+        : "Enter Start · e Edit · n New · s Stop · g Graph · H History · h Keys · q Quit";
     var narrow = win.Viewport.Width is > 0 and < 84;
     var reserved = (narrow ? 20 : 10) + helpHeight + 1;
     if (narrow)
     {
-        var profileHeight = Math.Max(6, (win.Viewport.Height - reserved - 2) / 3);
-        profileFrame.X = 0; profileFrame.Y = 2; profileFrame.Width = Dim.Fill(); profileFrame.Height = profileHeight;
+        var profileHeight = Math.Max(6, (win.Viewport.Height - reserved - 1) / 3);
+        profileFrame.X = 0; profileFrame.Y = 1; profileFrame.Width = Dim.Fill(); profileFrame.Height = profileHeight;
         logFrame.X = 0; logFrame.Y = Pos.Bottom(profileFrame); logFrame.Width = Dim.Fill(); logFrame.Height = Dim.Fill(reserved);
         statusFrame.X = 0; statusFrame.Y = Pos.Bottom(logFrame); statusFrame.Width = Dim.Fill();
         metricsFrame.X = 0; metricsFrame.Y = Pos.Bottom(statusFrame); metricsFrame.Width = Dim.Fill();
@@ -188,8 +187,8 @@ void ApplyLayout()
     else
     {
         const int profileWidth = 34;
-        profileFrame.X = 0; profileFrame.Y = 2; profileFrame.Width = Dim.Percent(profileWidth); profileFrame.Height = Dim.Fill(reserved);
-        logFrame.X = Pos.Right(profileFrame); logFrame.Y = 2; logFrame.Width = Dim.Fill(); logFrame.Height = Dim.Fill(reserved);
+        profileFrame.X = 0; profileFrame.Y = 1; profileFrame.Width = Dim.Percent(profileWidth); profileFrame.Height = Dim.Fill(reserved);
+        logFrame.X = Pos.Right(profileFrame); logFrame.Y = 1; logFrame.Width = Dim.Fill(); logFrame.Height = Dim.Fill(reserved);
         statusFrame.X = 0; statusFrame.Y = Pos.Bottom(profileFrame); statusFrame.Width = Dim.Percent(profileWidth);
         metricsFrame.X = Pos.Right(statusFrame); metricsFrame.Y = Pos.Bottom(logFrame); metricsFrame.Width = Dim.Fill();
     }
@@ -537,11 +536,6 @@ void UpdateStatus(string message = "")
         return;
     }
     var attachedExternal = !runner.IsActive && externalServer is not null;
-    var attachedModel = externalServer?.Model ?? "";
-    var model = attachedExternal
-        ? string.IsNullOrWhiteSpace(attachedModel) ? "not reported by command" : Path.GetFileName(attachedModel)
-        : string.IsNullOrWhiteSpace(p.Model) ? "not configured" : Path.GetFileName(p.Model);
-    var modelSize = attachedExternal ? ModelSize(attachedModel) : ModelSize(p.Model);
     var gpu = GpuLaunchInfo.ForProfile(p);
     var capability = CapabilitiesFor(p);
     var runtimeBackend = runner.IsActive ? serverStats.RuntimeBackend : "";
@@ -554,26 +548,25 @@ void UpdateStatus(string message = "")
     resourceGpuName = gpuName;
     var plan = LaunchPlanFor(p, capability);
     var summary = SummaryFor(p.Name);
-    var device = gpu.IsExplicit ? gpu.Summary : "Automatic";
     var runtimeName = Path.GetFileName(capability.BinaryPath);
-    var server = attachedExternal
-        ? $"attached {externalServer!.Host}:{externalServer.Port}  ·  {externalServer.State}  ·  {externalServer.StateDetail}"
-        : $"{runtimeName}  ·  {backend} backend  ·  llama.cpp {capability.BuildSummary}";
-    if (!attachedExternal && !string.IsNullOrWhiteSpace(gpuName)) server += $"  ·  {gpuName}";
-    var vision = p.Vision ? $"On  ·  {Path.GetFileName(p.Mmproj)}" : "Off";
+    var endpoint = attachedExternal
+        ? $"{externalServer!.Host}:{externalServer.Port} · {externalServer.State}"
+        : $"{p.Host}:{p.Port}";
+    var runtime = attachedExternal ? "external llama-server" : $"{runtimeName} · llama.cpp {capability.BuildSummary}";
+    var device = gpu.IsExplicit ? gpu.Summary : "Automatic";
+    if (!string.IsNullOrWhiteSpace(gpuName)) device += $" · {gpuName}";
     var lastRun = summary?.LastRunAt is { } last
         ? $"{(summary.LastExitCode == 0 ? "Success" : $"Failed (exit {summary.LastExitCode})")}  ·  {UiText.RelativeTime(last, DateTimeOffset.Now)}" +
           (summary.Generation.Latest > 0 ? $"  ·  output {summary.Generation.Latest:F1} tok/s" : "")
         : "No runs recorded";
     var lines = new List<string>
     {
-        $"{state}{pid}{uptime}  ·  {p.Name}  ·  {p.Host}:{p.Port}",
-        $"Model     {model}{(modelSize.Length == 0 ? "" : $"  ·  {modelSize}")}",
-        $"Launch    ctx {p.Ctx:N0}  ·  GPU layers {p.Ngl}  ·  parallel {p.Parallel}  ·  FA {p.FlashAttn}" +
-        (p.Mtp ? $"  ·  MTP {p.MtpDraftTokens}" : ""),
-        $"Vision    {vision}",
+        $"{state}  ·  {p.Name}",
+        $"Endpoint  {endpoint}",
+        $"Process   {(pidValue is int processId ? $"PID {processId}" : "not started")}{uptime}",
+        $"Runtime   {runtime}",
+        $"Backend   {backend}",
         $"Device    {device}",
-        $"Server    {server}",
         $"Last run  {lastRun}"
     };
     var notice = serverStats.LastError.Length > 0 ? $"Error     {serverStats.LastError}"
@@ -674,6 +667,11 @@ string FormatBenchmarkProgress(BenchmarkRecord benchmark)
 
 void UpdateLogStatus()
 {
+    if (!runner.IsActive && externalServer is null && logLines.Count == 0)
+    {
+        logStatus.Text = "PROFILE OVERVIEW  ·  model and launch settings  ·  [g] resource graph";
+        return;
+    }
     var source = runner.IsActive
         ? $"llama-server stdio → {runner.LogPath}"
         : externalServer is not null
@@ -747,29 +745,50 @@ string FormatProfileOverview(Profile? profile)
         metadataName = metadata.String("general.name") ?? "";
     }
     catch { }
-    var vision = profile.Vision
-        ? $"Enabled\nProjector     {Path.GetFileName(profile.Mmproj)}"
-        : "Disabled";
-    var capability = CapabilitiesFor(profile);
-    var runtimePath = string.IsNullOrWhiteSpace(capability.BinaryPath)
-        ? (string.IsNullOrWhiteSpace(profile.LlamaServer) ? cfg.LlamaServer : profile.LlamaServer)
-        : capability.BinaryPath;
-    var runtime = Path.GetFileName(runtimePath);
-    var backend = string.IsNullOrWhiteSpace(capability.Backend) ? "unknown" : capability.Backend;
-    return $"Ready to launch\n\n" +
-            $"Model\n" +
-           $"File          {name}\n" +
-           $"Size          {(size.Length == 0 ? "unavailable" : size)}\n" +
-           $"Architecture  {architecture}\n" +
-           (metadataName.Length == 0 ? "" : $"Identity      {metadataName}\n") +
-           $"Context       {profile.Ctx:N0}\n" +
-           $"GPU layers    {profile.Ngl}\n\n" +
-           $"Runtime\n" +
-           $"File          {runtime}\n" +
-           $"Version       llama.cpp {capability.BuildSummary}\n" +
-           $"Backend       {backend}\n" +
-           $"Path          {runtimePath}\n\n" +
-           $"Vision        {vision}";
+    var vision = profile.Vision ? $"Enabled · {Path.GetFileName(profile.Mmproj)}" : "Disabled";
+    var left = new List<(string Label, string Value)>
+    {
+        ("File", name),
+        ("Size", size.Length == 0 ? "unavailable" : size),
+        ("Architecture", architecture)
+    };
+    if (metadataName.Length > 0) left.Add(("Identity", metadataName));
+    if (!string.IsNullOrWhiteSpace(profile.Description)) left.Add(("Description", profile.Description));
+    var right = new List<(string Label, string Value)>
+    {
+        ("Bind", $"{profile.Host}:{profile.Port}"),
+        ("Context", profile.Ctx.ToString("N0")),
+        ("GPU layers", profile.Ngl.ToString()),
+        ("KV cache", $"{profile.CacheK} / {profile.CacheV}"),
+        ("Batch", $"{profile.Batch} / {profile.UBatch} micro"),
+        ("Parallel", profile.Parallel.ToString()),
+        ("Flash attn", profile.FlashAttn),
+        ("Vision", vision),
+        ("Reasoning", string.IsNullOrWhiteSpace(profile.Reasoning) ? "template default" : profile.Reasoning)
+    };
+    if (profile.Mtp) right.Add(("MTP", $"on · {profile.MtpDraftTokens} draft tokens"));
+
+    var totalWidth = Math.Max(56, logView.Viewport.Width);
+    var columnWidth = Math.Max(24, (totalWidth - 5) / 2);
+    string Cell((string Label, string Value) item)
+    {
+        var valueWidth = Math.Max(1, columnWidth - 14);
+        return $"{item.Label,-13}{UiText.MiddleEllipsize(item.Value, valueWidth).PadRight(valueWidth)}";
+    }
+    var rows = new List<string>
+    {
+        $"READY TO LAUNCH  ·  {profile.Name}",
+        "",
+        Cell(("MODEL", "")) + "   │   " + Cell(("LAUNCH SETTINGS", ""))
+    };
+    var rowCount = Math.Max(left.Count, right.Count);
+    for (var index = 0; index < rowCount; index++)
+    {
+        var leftCell = index < left.Count ? Cell(left[index]) : new string(' ', columnWidth);
+        var rightCell = index < right.Count ? Cell(right[index]) : "";
+        rows.Add(leftCell + "   │   " + rightCell);
+    }
+    return string.Join('\n', rows);
 }
 
 void SaveActiveRun(ServerExit exit)

@@ -18,8 +18,8 @@ public sealed class UiTextTests
     }
 
     [Theory]
-    [InlineData(true, true, "💥")]
-    [InlineData(true, false, "💥")]
+    [InlineData(true, true, "!")]
+    [InlineData(true, false, "!")]
     [InlineData(false, true, "●")]
     [InlineData(false, false, "○")]
     public void ProfileGlyph_UsesOperationalStateWithBrokenTakingPriority(bool isBroken, bool isRunning, string expected)
