@@ -1547,7 +1547,7 @@ static bool EditProfile(IApplication app, Profile profile, string title)
 
     var tabs = new Tabs { X = 0, Y = 1, Width = Dim.Fill(), Height = Dim.Fill(3) };
     var general = new View { Title = " General ", ViewportSettings = ViewportSettingsFlags.HasScrollBars };
-    general.SetContentSize(new System.Drawing.Size(100, 34));
+    general.SetContentSize(new System.Drawing.Size(100, 36));
     var reasoningPage = new View { Title = " Reasoning ", ViewportSettings = ViewportSettingsFlags.HasScrollBars };
     reasoningPage.SetContentSize(new System.Drawing.Size(100, 34));
     var flash = new View { Title = " Flash-attn " };
@@ -1562,23 +1562,23 @@ static bool EditProfile(IApplication app, Profile profile, string title)
     Field(general, "server", "Server", profile.LlamaServer, 2, 7, 34);
     Field(general, "alias", "Alias", profile.Alias, 50, 7, 30);
     Field(general, "host", "Host", profile.Host, 2, 9, 16); Field(general, "port", "Port", profile.Port.ToString(), 29, 9, 6);
-    Field(general, "ctx", "Context", profile.Ctx.ToString(), 46, 9, 8); Field(general, "ngl", "GPU layers", profile.Ngl.ToString(), 67, 9, 5);
+    Field(general, "ctx", "Context", profile.Ctx.ToString(), 2, 11, 8); Field(general, "ngl", "GPU layers", profile.Ngl.ToString(), 29, 11, 5);
     Field(general, "templateMode", "Mode auto/embedded/custom", string.IsNullOrWhiteSpace(profile.ChatTemplateMode)
-        ? (string.IsNullOrWhiteSpace(profile.ChatTemplate) ? "auto" : "legacy") : profile.ChatTemplateMode, 2, 27, 15);
-    Field(general, "templateFile", "Custom Jinja file", profile.ChatTemplateFile, 2, 29, 72);
-    general.Add(new Label { X = 2, Y = 31, Text = $"Auto discovery: {(string.IsNullOrWhiteSpace(profile.DiscoveredChatTemplateFile) ? "use embedded GGUF template" : profile.DiscoveredChatTemplateFile)}" });
+        ? (string.IsNullOrWhiteSpace(profile.ChatTemplate) ? "auto" : "legacy") : profile.ChatTemplateMode, 2, 29, 15);
+    Field(general, "templateFile", "Custom Jinja file", profile.ChatTemplateFile, 2, 31, 72);
+    general.Add(new Label { X = 2, Y = 33, Text = $"Auto discovery: {(string.IsNullOrWhiteSpace(profile.DiscoveredChatTemplateFile) ? "use embedded GGUF template" : profile.DiscoveredChatTemplateFile)}" });
     Field(general, "temp", "Temperature", profile.Temp.ToString(CultureInfo.InvariantCulture), 2, 13, 7); Field(general, "topP", "Top-P", profile.TopP.ToString(CultureInfo.InvariantCulture), 25, 13, 7); Field(general, "topK", "Top-K", profile.TopK.ToString(), 43, 13, 7); Field(general, "minP", "Min-P", profile.MinP.ToString(CultureInfo.InvariantCulture), 61, 13, 7);
     Field(general, "repeatPenalty", "Repeat penalty", profile.RepeatPenalty.ToString(CultureInfo.InvariantCulture), 2, 15, 7); Field(general, "repeatLastN", "Repeat last N", profile.RepeatLastN.ToString(), 30, 15, 7); Field(general, "presence", "Presence", profile.PresencePenalty.ToString(CultureInfo.InvariantCulture), 54, 15, 7); Field(general, "frequency", "Frequency", profile.FrequencyPenalty.ToString(CultureInfo.InvariantCulture), 74, 15, 7);
-    var mmproj = Field(general, "mmproj", "Vision projector", profile.Mmproj, 2, 17, 65);
-    var findMmproj = new Button { X = 83, Y = 17, Text = "Find sibling" };
+    var mmproj = Field(general, "mmproj", "Vision projector", profile.Mmproj, 2, 19, 65);
+    var findMmproj = new Button { X = 83, Y = 19, Text = "Find sibling" };
     general.Add(findMmproj);
-    Field(general, "imageTokens", "Image min tokens", profile.ImageMinTokens.ToString(), 2, 19, 7);
-    Field(general, "extra", "Extra args", ArgumentText.Format(profile.ExtraArgs), 2, 21, 81);
-    Field(general, "tags", "Tags", string.Join(", ", profile.Tags), 2, 23, 87);
-    var vision = new CheckBox { X = 2, Y = 25, Text = "Use vision", Value = profile.Vision ? CheckState.Checked : CheckState.UnChecked };
-    var jinja = new CheckBox { X = 20, Y = 25, Text = "Jinja", Value = profile.Jinja ? CheckState.Checked : CheckState.UnChecked };
-    var metrics = new CheckBox { X = 34, Y = 25, Text = "Metrics", Value = profile.Metrics ? CheckState.Checked : CheckState.UnChecked };
-    var mmap = new CheckBox { X = 50, Y = 25, Text = "Disable mmap", Value = profile.NoMmap ? CheckState.Checked : CheckState.UnChecked };
+    Field(general, "imageTokens", "Image min tokens", profile.ImageMinTokens.ToString(), 2, 21, 7);
+    Field(general, "extra", "Extra args", ArgumentText.Format(profile.ExtraArgs), 2, 23, 81);
+    Field(general, "tags", "Tags", string.Join(", ", profile.Tags), 2, 25, 87);
+    var vision = new CheckBox { X = 2, Y = 27, Text = "Use vision", Value = profile.Vision ? CheckState.Checked : CheckState.UnChecked };
+    var jinja = new CheckBox { X = 20, Y = 27, Text = "Jinja", Value = profile.Jinja ? CheckState.Checked : CheckState.UnChecked };
+    var metrics = new CheckBox { X = 34, Y = 27, Text = "Metrics", Value = profile.Metrics ? CheckState.Checked : CheckState.UnChecked };
+    var mmap = new CheckBox { X = 50, Y = 27, Text = "Disable mmap", Value = profile.NoMmap ? CheckState.Checked : CheckState.UnChecked };
     general.Add(vision, jinja, metrics, mmap);
 
     reasoningPage.Add(new Label { X = 2, Y = 1, Text = "Thinking mode, effort, and token budget" });
