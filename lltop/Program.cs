@@ -390,6 +390,14 @@ void SelectTab(int index)
     diagnosticsPage.Visible = selectedTab == 3;
     aboutPage.Visible = selectedTab == 4;
     ApplyLayout();
+    switch (selectedTab)
+    {
+        case 0: profileList.SetFocus(); break;
+        case 1: serverPathField.SetFocus(); break;
+        case 2: crashList.SetFocus(); break;
+        case 3: diagnosticsText.SetFocus(); break;
+        case 4: aboutText.SetFocus(); break;
+    }
     if (selectedTab == 1) QueueServerSearch(serverPathField.Text);
     else serverSearchCancellation?.Cancel();
     if (selectedTab == 2) RefreshCrashes();
@@ -1437,6 +1445,7 @@ app.Keyboard.KeyDown += (_, key) =>
 };
 
 RefreshLogs();
+profileList.SetFocus();
 var startupMessage = !knownTheme ? $"Unknown theme '{cfg.Theme}'; using Midnight." : removedLegacyStarter ? "Removed the obsolete empty starter profile." : cfg.LoadMessage;
 UpdateStatus(load.Errors.Count == 0 ? startupMessage : $"Skipped invalid profiles: {string.Join(" | ", load.Errors)}");
 RebuildHistorySummariesInBackground();
