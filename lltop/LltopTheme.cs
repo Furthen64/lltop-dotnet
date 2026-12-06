@@ -37,7 +37,7 @@ internal static class LltopTheme
                 Error: new(239, 112, 125),
                 Highlight: new(115, 177, 229),
                 SelectedText: new(242, 247, 252),
-                SelectedBackground: new(48, 77, 109),
+                SelectedBackground: new(35, 83, 79),
                 AnalysisBackground: new(20, 31, 45),
                 AnalysisText: new(225, 235, 246),
                 MemoryFullyOnGpu: new(126, 211, 218),
@@ -53,7 +53,7 @@ internal static class LltopTheme
                 Error: new(191, 97, 106),
                 Highlight: new(129, 161, 193),
                 SelectedText: new(236, 239, 244),
-                SelectedBackground: new(94, 129, 172),
+                SelectedBackground: new(54, 105, 99),
                 AnalysisBackground: new(46, 52, 64),
                 AnalysisText: new(236, 239, 244),
                 MemoryFullyOnGpu: new(136, 192, 208),
@@ -105,7 +105,7 @@ internal static class LltopTheme
         var normal = profileList.GetScheme().Normal;
 
         foreach (var frame in frames)
-            Override(frame, _ => new TuiAttribute(PanelBorder, normal.Background));
+            Override(frame, _ => new TuiAttribute(Title, normal.Background));
 
         Override(headerState, _ => new TuiAttribute(Highlight, normal.Background, TextStyle.Bold));
         Override(help, _ => new TuiAttribute(Muted, normal.Background, TextStyle.Faint));
