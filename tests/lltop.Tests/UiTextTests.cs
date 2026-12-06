@@ -78,6 +78,20 @@ public sealed class UiTextTests
     }
 
     [Fact]
+    public void ProfileRows_UsesWidePanelsForFullProfileNames()
+    {
+        const string name = "qwen3-8-27b-ud-iq3_xxs-70k-q4kv-noMTP";
+        var row = Assert.Single(UiText.ProfileRows([
+            new UiText.ProfileRowData("!", true, name, ["forgeloop1"], "", "0.89G")
+        ], 85));
+
+        Assert.Contains(name, row);
+        Assert.Contains("forgeloop1", row);
+        Assert.Contains("0.89G", row);
+        Assert.Equal(85, row.Length);
+    }
+
+    [Fact]
     public void RelativeTime_UsesCompactOperatorFriendlyText()
     {
         var now = new DateTimeOffset(2026, 7, 31, 12, 0, 0, TimeSpan.Zero);

@@ -43,7 +43,7 @@ internal sealed class AppTabStrip : View
             var label = $" {Tabs[index]} ";
             if (x + label.Length > Viewport.Width) break;
             SetAttribute(index == selectedIndex
-                ? new TuiAttribute(LltopTheme.SelectedText, LltopTheme.SelectedBackground, TextStyle.Bold)
+                ? new TuiAttribute(LltopTheme.SelectedText, normal.Background, TextStyle.Bold)
                 : new TuiAttribute(LltopTheme.Muted, normal.Background));
             Move(x, 0);
             AddStr(label);

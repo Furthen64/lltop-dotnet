@@ -95,13 +95,13 @@ static class UiText
         const int prefix = 6;
         var gap = width >= 45 ? 2 : 1;
         var available = Math.Max(0, width - prefix - gap * 3);
-        var mmSize = Math.Min(16, Math.Max(6, width / 4));
+        var mmSize = Math.Min(8, Math.Max(6, width / 4));
         var modelSize = 9;
         while (modelSize + mmSize > available && mmSize > 1) mmSize--;
         while (modelSize + mmSize > available && modelSize > 1) modelSize--;
         var flexible = Math.Max(0, available - modelSize - mmSize);
-        var name = flexible == 0 ? 0 : Math.Max(1, flexible * 2 / 3);
-        var tags = flexible - name;
+        var tags = Math.Min(12, flexible / 3);
+        var name = flexible - tags;
         return (prefix, gap, name, tags, modelSize, mmSize);
     }
 

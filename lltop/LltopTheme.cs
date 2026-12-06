@@ -13,8 +13,6 @@ internal sealed record LltopThemeDefinition(
     Color Error,
     Color Highlight,
     Color SelectedText,
-    Color SelectedBackground,
-    Color AnalysisBackground,
     Color AnalysisText,
     Color MemoryFullyOnGpu,
     Color MemoryTight,
@@ -37,8 +35,6 @@ internal static class LltopTheme
                 Error: new(239, 112, 125),
                 Highlight: new(115, 177, 229),
                 SelectedText: new(242, 247, 252),
-                SelectedBackground: new(35, 83, 79),
-                AnalysisBackground: new(20, 31, 45),
                 AnalysisText: new(225, 235, 246),
                 MemoryFullyOnGpu: new(126, 211, 218),
                 MemoryTight: new(245, 190, 101),
@@ -53,8 +49,6 @@ internal static class LltopTheme
                 Error: new(191, 97, 106),
                 Highlight: new(129, 161, 193),
                 SelectedText: new(236, 239, 244),
-                SelectedBackground: new(54, 105, 99),
-                AnalysisBackground: new(46, 52, 64),
                 AnalysisText: new(236, 239, 244),
                 MemoryFullyOnGpu: new(136, 192, 208),
                 MemoryTight: new(235, 203, 139),
@@ -86,7 +80,6 @@ internal static class LltopTheme
     internal static Color Error => current.Error;
     internal static Color Highlight => current.Highlight;
     internal static Color SelectedText => current.SelectedText;
-    internal static Color SelectedBackground => current.SelectedBackground;
     internal static Color MemoryFullyOnGpu => current.MemoryFullyOnGpu;
     internal static Color MemoryTight => current.MemoryTight;
     internal static Color MemoryPartialOffload => current.MemoryPartialOffload;
@@ -112,7 +105,7 @@ internal static class LltopTheme
         Override(logStatus, _ => new TuiAttribute(Muted, normal.Background, TextStyle.Faint));
 
         Override(profileList, role => role is VisualRole.Focus or VisualRole.Active
-            ? new TuiAttribute(SelectedText, SelectedBackground, TextStyle.Bold)
+            ? new TuiAttribute(SelectedText, normal.Background, TextStyle.Bold)
             : normal);
 
         Override(logView, _ => normal);
@@ -125,7 +118,8 @@ internal static class LltopTheme
 #pragma warning disable CS0618 // Terminal.Gui 2.4 ships TextView as its built-in read-only text control.
     internal static void ApplyAnalysis(TextView report)
     {
-        var analysis = new TuiAttribute(current.AnalysisText, current.AnalysisBackground);
+        var normal = report.GetScheme().Normal;
+        var analysis = new TuiAttribute(current.AnalysisText, normal.Background);
         Override(report, _ => analysis);
         if (report is LogTextView log) log.PanelAttribute = analysis;
     }

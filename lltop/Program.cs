@@ -117,7 +117,7 @@ var serverCandidateLabel = new Label { X = 2, Y = 3, Width = Dim.Fill(4), Text =
 var serverCandidateItems = new ObservableCollection<string>();
 var serverCandidateList = new ListView { X = 2, Y = 4, Width = Dim.Fill(4), Height = 3 };
 serverCandidateList.SetSource(serverCandidateItems);
-var serverMetadataFrame = new FrameView { Title = " Selected llama-server ", X = 2, Y = 11, Width = Dim.Fill(4), Height = Dim.Fill(6) };
+var serverMetadataFrame = new FrameView { Title = " Selected llama-server ", X = 2, Y = 10, Width = Dim.Fill(4), Height = Dim.Fill(7) };
 #pragma warning disable CS0618
 var serverMetadataText = new TextView { X = 1, Y = 0, Width = Dim.Fill(2), Height = Dim.Fill(), ReadOnly = true, WordWrap = true, Text = "Choose a discovered binary to inspect its file and build metadata." };
 #pragma warning restore CS0618
@@ -126,9 +126,9 @@ LltopTheme.ApplyAnalysis(serverMetadataText);
 var modelsPathLabel = new Label { X = 2, Y = 7, Width = 22, Text = "Models directory" };
 var modelsPathField = new TextField { X = 25, Y = 7, Width = Dim.Fill(4), Text = cfg.ModelsDir };
 var modelsPathHelp = new Label { X = 25, Y = 8, Width = Dim.Fill(4), Text = "Folder used to discover models. Profile-specific server paths take precedence." };
-var saveConfigButton = new Button { X = 2, Y = 9, Text = "Save settings", Enabled = false };
-var configMessage = new Label { X = 22, Y = 9, Width = Dim.Fill(24), Height = 1, Text = "Save to use these settings for future launches." };
-var metadataHelp = new Label { X = 2, Y = Pos.AnchorEnd(5), Width = Dim.Fill(4), Height = 4,
+var saveConfigButton = new Button { X = Pos.AnchorEnd(19), Y = Pos.AnchorEnd(1), Text = "Save settings", Enabled = false };
+var configMessage = new Label { X = 2, Y = Pos.AnchorEnd(1), Width = Dim.Fill(22), Height = 1, Text = "Save to use these settings for future launches." };
+var metadataHelp = new Label { X = 2, Y = Pos.AnchorEnd(6), Width = Dim.Fill(4), Height = 4,
     Text = "Reading these details:\nVersion and build identify the binary; backend and GPU show what it reports.\nProbe shows whether version and help commands worked. If unavailable, check the probe note.\nCompatibility describes how lltop adapts launch options; safe fallback means detection was incomplete." };
 editPage.Add(serverPathLabel, serverPathField, serverPathHelp, serverSearchStatus, serverCandidateLabel, serverCandidateList, serverMetadataFrame, modelsPathLabel, modelsPathField, modelsPathHelp, saveConfigButton, configMessage, metadataHelp);
 var serverCandidates = new List<string>();
@@ -181,8 +181,8 @@ void ApplyLayout()
     help.Text = selectedTab != 0
         ? "Click a tab or focus the tab row and use ←/→   Ctrl+Q Quit"
         : expandedHelp
-        ? "NAVIGATION  [←/→] Sections   [↑/↓] Select   [Enter] Start   [Ctrl+Q] Quit\nSERVER      [s] Stop   [K] Force stop   [r] Restart   [p] Preview   [c] Show/copy command\nPROFILES    [n] New   [e] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune missing-model profiles   [Ctrl+F] Favorite/unfavorite   [Ctrl+R] Find models\nBENCHMARK   [b] Setup/start   [B] Cancel   idle server required   reports → benchmarks_dir\nLOG & RUNS  [g] Resource graph   [l] Toggle follow   [L] Show log path   [↑/PgUp] Pause log follow   [↓/PgDn/End] Resume at bottom   [H] History\nTHEME       [t] Cycle theme ({LltopTheme.CurrentName})   [h/?] Show fewer keys"
-        : "Enter Start · e Edit · n New · s Stop · g Graph · H History · h Keys · Ctrl+Q Quit";
+        ? "NAVIGATION  [←/→] Sections   [↑/↓] Select   [Enter] Start   [Ctrl+Q] Quit\nSERVER      [s] Stop   [K] Force stop   [r] Restart   [p] Preview   [c] Show/copy command\nPROFILES    [n] New   [e] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune missing-model profiles   [Ctrl+F] Favorite/unfavorite   [F5/Ctrl+R] Find models\nBENCHMARK   [b] Setup/start   [B] Cancel   idle server required   reports → benchmarks_dir\nLOG & RUNS  [g] Resource graph   [l] Toggle follow   [L] Show log path   [↑/PgUp] Pause log follow   [↓/PgDn/End] Resume at bottom   [H] History\nTHEME       [t] Cycle theme ({LltopTheme.CurrentName})   [h/?] Show fewer keys"
+        : "Enter Start · e Edit · n New · F5 Find models · s Stop · g Graph · H History · h Keys · Ctrl+Q Quit";
     var narrow = win.Viewport.Width is > 0 and < 84;
     var reserved = (narrow ? 20 : 10) + helpHeight + 1;
     if (narrow)
@@ -195,7 +195,7 @@ void ApplyLayout()
     }
     else
     {
-        const int profileWidth = 34;
+        const int profileWidth = 48;
         profileFrame.X = 0; profileFrame.Y = 1; profileFrame.Width = Dim.Percent(profileWidth); profileFrame.Height = Dim.Fill(reserved);
         logFrame.X = Pos.Right(profileFrame); logFrame.Y = 1; logFrame.Width = Dim.Fill(); logFrame.Height = Dim.Fill(reserved);
         statusFrame.X = 0; statusFrame.Y = Pos.Bottom(profileFrame); statusFrame.Width = Dim.Percent(profileWidth);
@@ -414,10 +414,11 @@ void SelectTab(int index)
 }
 
 tabStrip.SelectedIndexChanged += SelectTab;
-serverPathField.ValueChanged += (_, _) => QueueServerSearch(serverPathField.Text);
+serverPathField.ValueChanged += (_, _) => { configMessage.Text = "Unsaved changes"; QueueServerSearch(serverPathField.Text); };
+modelsPathField.ValueChanged += (_, _) => configMessage.Text = "Unsaved changes";
 serverCandidateList.ValueChanged += (_, _) =>
 {
-    if (!updatingServerCandidates) UpdateSelectedServerBinary();
+    if (!updatingServerCandidates) { configMessage.Text = "Unsaved changes"; UpdateSelectedServerBinary(); }
 };
 crashList.ValueChanged += (_, _) => RefreshCrashDetail();
 void AnalyzeSelectedCrash()
@@ -751,7 +752,7 @@ void ResumeLogFollowWhenIdle()
 
 string FormatProfileOverview(Profile? profile)
 {
-    if (profile is null) return "No profile selected.\n\nPress n to create one or Ctrl+R to find local models.";
+    if (profile is null) return "No profile selected.\n\nPress n to create one or F5 to find local models.";
     var name = Path.GetFileName(profile.Model);
     var size = ModelSize(profile.Model);
     var architecture = "unknown";
@@ -1344,13 +1345,6 @@ profileList.ValueChanged += (_, _) =>
     }
     RefreshLogs(); UpdateStatus();
 };
-profileList.KeyDown += (_, key) =>
-{
-    if (!IsCtrlF(key)) return;
-    ToggleFavorite();
-    key.Handled = true;
-};
-
 app.Keyboard.KeyDown += (_, key) =>
 {
     if (!ReferenceEquals(app.TopRunnableView, win)) return;
@@ -1410,7 +1404,7 @@ app.Keyboard.KeyDown += (_, key) =>
     else if (key.KeyCode == KeyCode.Enter) { _ = Launch(); key.Handled = true; }
     else if (text == "s") { _ = Stop(false); key.Handled = true; }
     else if (text == "K") { _ = Stop(true); key.Handled = true; }
-    else if (key.KeyCode == (KeyCode.R | KeyCode.CtrlMask)) { RefreshModels(); key.Handled = true; }
+    else if (key.KeyCode == KeyCode.F5 || key.KeyCode == (KeyCode.R | KeyCode.CtrlMask)) { RefreshModels(); key.Handled = true; }
     else if (IsCtrlX(key)) { DeleteProfilesForMissingModels(); key.Handled = true; }
     else if (IsCtrlF(key)) { ToggleFavorite(); key.Handled = true; }
     else if (text.Equals("r", StringComparison.OrdinalIgnoreCase)) { _ = Launch(true); key.Handled = true; }
