@@ -109,24 +109,28 @@ var editPage = new View { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(),
 var initialServerFolder = string.IsNullOrWhiteSpace(cfg.LlamaServer)
     ? cfg.ModelsDir
     : Directory.Exists(cfg.LlamaServer) ? cfg.LlamaServer : Path.GetDirectoryName(cfg.LlamaServer) ?? cfg.ModelsDir;
-var serverPathLabel = new Label { X = 2, Y = 2, Width = 22, Text = "llama.cpp folder" };
-var serverPathField = new TextField { X = 25, Y = 2, Width = Dim.Fill(4), Text = initialServerFolder };
-var serverSearchStatus = new Label { X = 2, Y = 4, Width = Dim.Fill(4), Height = 1, Text = "Enter a build/install folder to find llama-server." };
-var serverCandidateLabel = new Label { X = 2, Y = 6, Text = "Found binaries · choose the one to use" };
+var serverPathLabel = new Label { X = 2, Y = 0, Width = 22, Text = "llama.cpp folder" };
+var serverPathField = new TextField { X = 25, Y = 0, Width = Dim.Fill(4), Text = initialServerFolder };
+var serverPathHelp = new Label { X = 25, Y = 1, Width = Dim.Fill(4), Text = "Enter a folder to search for llama-server, including its subfolders." };
+var serverSearchStatus = new Label { X = 2, Y = 2, Width = Dim.Fill(4), Height = 1, Text = "Enter a build/install folder to find llama-server." };
+var serverCandidateLabel = new Label { X = 2, Y = 3, Width = Dim.Fill(4), Text = "Found binaries · choose the one to use" };
 var serverCandidateItems = new ObservableCollection<string>();
-var serverCandidateList = new ListView { X = 2, Y = 7, Width = Dim.Fill(4), Height = 5 };
+var serverCandidateList = new ListView { X = 2, Y = 4, Width = Dim.Fill(4), Height = 3 };
 serverCandidateList.SetSource(serverCandidateItems);
-var serverMetadataFrame = new FrameView { Title = " Selected llama-server ", X = 2, Y = Pos.Bottom(serverCandidateList) + 1, Width = Dim.Fill(4), Height = Dim.Fill(14) };
+var serverMetadataFrame = new FrameView { Title = " Selected llama-server ", X = 2, Y = 11, Width = Dim.Fill(4), Height = Dim.Fill(6) };
 #pragma warning disable CS0618
-var serverMetadataText = new TextView { X = 1, Y = 0, Width = Dim.Fill(2), Height = Dim.Fill(1), ReadOnly = true, WordWrap = true, Text = "Choose a discovered binary to inspect its file and build metadata." };
+var serverMetadataText = new TextView { X = 1, Y = 0, Width = Dim.Fill(2), Height = Dim.Fill(), ReadOnly = true, WordWrap = true, Text = "Choose a discovered binary to inspect its file and build metadata." };
 #pragma warning restore CS0618
 serverMetadataFrame.Add(serverMetadataText);
 LltopTheme.ApplyAnalysis(serverMetadataText);
-var modelsPathLabel = new Label { X = 2, Y = Pos.AnchorEnd(11), Width = 22, Text = "Models directory" };
-var modelsPathField = new TextField { X = 25, Y = Pos.AnchorEnd(11), Width = Dim.Fill(4), Text = cfg.ModelsDir };
-var saveConfigButton = new Button { X = 2, Y = Pos.AnchorEnd(7), Text = "Save settings", Enabled = false };
-var configMessage = new Label { X = 2, Y = Pos.AnchorEnd(4), Width = Dim.Fill(4), Height = 2, Text = "Search includes subfolders. Profile-specific server paths still take precedence." };
-editPage.Add(serverPathLabel, serverPathField, serverSearchStatus, serverCandidateLabel, serverCandidateList, serverMetadataFrame, modelsPathLabel, modelsPathField, saveConfigButton, configMessage);
+var modelsPathLabel = new Label { X = 2, Y = 7, Width = 22, Text = "Models directory" };
+var modelsPathField = new TextField { X = 25, Y = 7, Width = Dim.Fill(4), Text = cfg.ModelsDir };
+var modelsPathHelp = new Label { X = 25, Y = 8, Width = Dim.Fill(4), Text = "Folder used to discover models. Profile-specific server paths take precedence." };
+var saveConfigButton = new Button { X = 2, Y = 9, Text = "Save settings", Enabled = false };
+var configMessage = new Label { X = 22, Y = 9, Width = Dim.Fill(24), Height = 1, Text = "Save to use these settings for future launches." };
+var metadataHelp = new Label { X = 2, Y = Pos.AnchorEnd(5), Width = Dim.Fill(4), Height = 4,
+    Text = "Reading these details:\nVersion and build identify the binary; backend and GPU show what it reports.\nProbe shows whether version and help commands worked. If unavailable, check the probe note.\nCompatibility describes how lltop adapts launch options; safe fallback means detection was incomplete." };
+editPage.Add(serverPathLabel, serverPathField, serverPathHelp, serverSearchStatus, serverCandidateLabel, serverCandidateList, serverMetadataFrame, modelsPathLabel, modelsPathField, modelsPathHelp, saveConfigButton, configMessage, metadataHelp);
 var serverCandidates = new List<string>();
 var selectedServerBinary = "";
 var updatingServerCandidates = false;
@@ -199,7 +203,7 @@ void ApplyLayout()
     }
     sectionPage.Title = selectedTab switch
     {
-        1 => " Runtime settings ",
+        1 => "",
         2 => " Failed runs ",
         3 => " Metrics ",
         4 => " About lltop ",
@@ -295,7 +299,7 @@ async Task LoadServerMetadataAsync(string binaryPath, int generation)
             if (generation != serverMetadataGeneration || !binaryPath.Equals(selectedServerBinary, StringComparison.Ordinal)) return;
             var version = string.IsNullOrWhiteSpace(capability.VersionText) ? "unavailable" : capability.VersionText.Trim();
             serverMetadataText.Text =
-                $"Path\n{binaryPath}\n\nVersion\n{version}\n\nBuild       {capability.BuildSummary}\nBackend     {(capability.Backend.Length == 0 ? "unknown" : capability.Backend)}\nGPU         {(capability.GpuName.Length == 0 ? "not reported" : capability.GpuName)}\nCompute     {(capability.ComputeCapability.Length == 0 ? "not reported" : capability.ComputeCapability)}\nOptions     {capability.SupportedOptions.Count} detected\nProbe       version {(capability.VersionProbeSucceeded ? "ok" : "unavailable")}, help {(capability.HelpProbeSucceeded ? "ok" : "unavailable")}\nCompatibility  {capability.CompatibilityMode}" +
+                $"Path          {binaryPath}\nVersion       {version}\nBuild         {capability.BuildSummary}\nBackend       {(capability.Backend.Length == 0 ? "unknown" : capability.Backend)}\nGPU           {(capability.GpuName.Length == 0 ? "not reported" : capability.GpuName)}\nCompute       {(capability.ComputeCapability.Length == 0 ? "not reported" : capability.ComputeCapability)}\nOptions       {capability.SupportedOptions.Count} detected\nProbe         version {(capability.VersionProbeSucceeded ? "ok" : "unavailable")}, help {(capability.HelpProbeSucceeded ? "ok" : "unavailable")}\nCompatibility {capability.CompatibilityMode}" +
                 (string.IsNullOrWhiteSpace(capability.ProbeMessage) ? "" : $"\n\nProbe note\n{capability.ProbeMessage}");
         });
     }
