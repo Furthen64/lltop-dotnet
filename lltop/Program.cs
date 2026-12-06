@@ -96,11 +96,11 @@ var metrics = new Label { X = 1, Y = 0, Width = Dim.Fill(2), Height = Dim.Fill()
 var readingProgress = new RequestMetricsView { X = 1, Y = 0, Width = Dim.Fill(2) };
 metricsFrame.Add(readingProgress, metrics);
 var help = new Label { X = 1, Y = Pos.Bottom(statusFrame), Width = Dim.Fill(2), Height = 3,
-    Text = "Click a tab   [Enter] Start   [e] Edit profile   [n] New   [q] Quit" };
+    Text = "Click a tab   [Enter] Start   [e] Edit profile   [n] New   [Ctrl+Q] Quit" };
 var resourceStrip = new ResourceStripView { X = 1, Y = Pos.Bottom(help), Width = Dim.Fill(2) };
 
-var sectionPage = new FrameView { X = 0, Y = 1, Width = Dim.Fill(), Height = Dim.Fill(3), Visible = false };
-var editPage = new View { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), Visible = false };
+var sectionPage = new FrameView { X = 0, Y = 1, Width = Dim.Fill(), Height = Dim.Fill(3), Visible = false, CanFocus = true };
+var editPage = new View { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), Visible = false, CanFocus = true };
 var initialServerFolder = string.IsNullOrWhiteSpace(cfg.LlamaServer)
     ? cfg.ModelsDir
     : Directory.Exists(cfg.LlamaServer) ? cfg.LlamaServer : Path.GetDirectoryName(cfg.LlamaServer) ?? cfg.ModelsDir;
@@ -143,7 +143,7 @@ var diagnosticsPage = new View { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.
 #pragma warning disable CS0618
 var diagnosticsText = new TextView { X = 2, Y = 1, Width = Dim.Fill(4), Height = Dim.Fill(2), ReadOnly = true, WordWrap = true };
 var aboutText = new TextView { X = 2, Y = 1, Width = Dim.Fill(4), Height = Dim.Fill(2), ReadOnly = true, WordWrap = true,
-    Text = $"lltop\nLocal llama.cpp server control center\nVersion {System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "development"}\n\nManage server profiles, launch local models, inspect live telemetry, and review run history.\n\nClick a tab to switch sections · q quit\nMain: Enter start · e edit profile · n create profile · s stop · g resource graph\nTheme: {LltopTheme.CurrentName} · Configuration: {AppConfig.ConfigPath}" };
+    Text = $"lltop\nLocal llama.cpp server control center\nVersion {System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "development"}\n\nManage server profiles, launch local models, inspect live telemetry, and review run history.\n\nClick a tab to switch sections · Ctrl+Q quit\nMain: Enter start · e edit profile · n create profile · s stop · g resource graph\nTheme: {LltopTheme.CurrentName} · Configuration: {AppConfig.ConfigPath}" };
 #pragma warning restore CS0618
 var aboutPage = new View { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), Visible = false };
 aboutPage.Add(aboutText);
@@ -170,10 +170,10 @@ void ApplyLayout()
     var helpHeight = expandedHelp && selectedTab == 0 ? 6 : 1;
     help.Height = helpHeight;
     help.Text = selectedTab != 0
-        ? "Click a tab or focus the tab row and use ←/→   q Quit"
+        ? "Click a tab or focus the tab row and use ←/→   Ctrl+Q Quit"
         : expandedHelp
-        ? "NAVIGATION  [←/→] Sections   [↑/↓] Select   [Enter] Start   [q/Esc] Quit\nSERVER      [s] Stop   [K] Force stop   [r] Restart   [p] Preview   [c] Show/copy command\nPROFILES    [n] New   [e] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune missing-model profiles   [Ctrl+F] Favorite/unfavorite   [Ctrl+R] Find models\nBENCHMARK   [b] Setup/start   [B] Cancel   idle server required   reports → benchmarks_dir\nLOG & RUNS  [g] Resource graph   [l] Toggle follow   [L] Show log path   [↑/PgUp] Pause log follow   [↓/PgDn/End] Resume at bottom   [H] History\nTHEME       [t] Cycle theme ({LltopTheme.CurrentName})   [h/?] Show fewer keys"
-        : "Enter Start · e Edit · n New · s Stop · g Graph · H History · h Keys · q Quit";
+        ? "NAVIGATION  [←/→] Sections   [↑/↓] Select   [Enter] Start   [Ctrl+Q] Quit\nSERVER      [s] Stop   [K] Force stop   [r] Restart   [p] Preview   [c] Show/copy command\nPROFILES    [n] New   [e] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune missing-model profiles   [Ctrl+F] Favorite/unfavorite   [Ctrl+R] Find models\nBENCHMARK   [b] Setup/start   [B] Cancel   idle server required   reports → benchmarks_dir\nLOG & RUNS  [g] Resource graph   [l] Toggle follow   [L] Show log path   [↑/PgUp] Pause log follow   [↓/PgDn/End] Resume at bottom   [H] History\nTHEME       [t] Cycle theme ({LltopTheme.CurrentName})   [h/?] Show fewer keys"
+        : "Enter Start · e Edit · n New · s Stop · g Graph · H History · h Keys · Ctrl+Q Quit";
     var narrow = win.Viewport.Width is > 0 and < 84;
     var reserved = (narrow ? 20 : 10) + helpHeight + 1;
     if (narrow)
@@ -1340,6 +1340,7 @@ app.Keyboard.KeyDown += (_, key) =>
 {
     if (!ReferenceEquals(app.TopRunnableView, win)) return;
     var text = key.AsGrapheme;
+    if (key.KeyCode == (KeyCode.Q | KeyCode.CtrlMask)) { _ = Quit(); key.Handled = true; return; }
     if (tabStrip.HasFocus && (key.KeyCode is KeyCode.CursorLeft or KeyCode.CursorRight))
     {
         SelectTab((selectedTab + (key.KeyCode == KeyCode.CursorLeft ? 4 : 1)) % 5);
@@ -1349,7 +1350,6 @@ app.Keyboard.KeyDown += (_, key) =>
     if (selectedTab != 0)
     {
         if (selectedTab == 2 && key.KeyCode == KeyCode.Enter) AnalyzeSelectedCrash();
-        else if (text.Equals("q", StringComparison.OrdinalIgnoreCase) || key.KeyCode == KeyCode.Esc) _ = Quit();
         else return;
         key.Handled = true;
         return;
@@ -1442,7 +1442,6 @@ app.Keyboard.KeyDown += (_, key) =>
         profileList.SetFocus(); UpdateStatus(); key.Handled = true;
     }
     else if (text is "h" or "?") { expandedHelp = !expandedHelp; ApplyLayout(); key.Handled = true; }
-    else if (text.Equals("q", StringComparison.OrdinalIgnoreCase) || key.KeyCode == KeyCode.Esc) { _ = Quit(); key.Handled = true; }
 };
 
 RefreshLogs();
@@ -1803,7 +1802,7 @@ static void ShowHistory(IApplication app, AppConfig cfg, Profile profile)
     try { entries = RunHistory.ForProfile(cfg.RunsDir, profile.Name); }
     catch (Exception ex) { MessageBox.ErrorQuery(app, "Run history", ex.Message, "OK"); return; }
     var window = new Window { Title = $" Run history · {profile.Name} ", Width = Dim.Percent(90), Height = Dim.Percent(90) };
-    window.KeyDown += (_, key) => { if (key.KeyCode == KeyCode.Esc || key.AsGrapheme.Equals("q", StringComparison.OrdinalIgnoreCase)) { app.RequestStop(); key.Handled = true; } };
+    window.KeyDown += (_, key) => { if (key.KeyCode == KeyCode.Esc) { app.RequestStop(); key.Handled = true; } };
     var items = new ObservableCollection<string>(entries.Select(x => $"{x.Record.StartedAt.LocalDateTime:yyyy-MM-dd HH:mm:ss}  exit {x.Record.ExitCode}  {x.Record.DurationSeconds:F1}s  gen {x.Record.EvalTokensPerSecond:F2} tok/s"));
     if (items.Count == 0) items.Add("No runs recorded for this profile.");
     var runs = new ListView { X = 0, Y = 0, Width = Dim.Percent(45), Height = Dim.Fill(3) };
@@ -2099,7 +2098,7 @@ static void ShowBenchmarkResults(IApplication app, BenchmarkRecord benchmark, bo
         ? $" Benchmark · phase 1 of 2 · context results · {benchmark.ProfileName} "
         : $" Benchmark results · {benchmark.ProfileName} ";
     var window = new Window { Title = title, Width = Dim.Percent(90), Height = Dim.Percent(80) };
-    window.KeyDown += (_, key) => { if (key.KeyCode == KeyCode.Esc || key.AsGrapheme.Equals("q", StringComparison.OrdinalIgnoreCase)) { app.RequestStop(); key.Handled = true; } };
+    window.KeyDown += (_, key) => { if (key.KeyCode == KeyCode.Esc) { app.RequestStop(); key.Handled = true; } };
     var warnings = benchmark.Cases.Where(x => BenchmarkReport.Headroom(x).StartsWith("WARNING", StringComparison.Ordinal) || BenchmarkReport.Headroom(x).StartsWith("CRITICAL", StringComparison.Ordinal)).ToList();
     var peak = benchmark.Cases.Where(x => x.VramUsedBytes.HasValue).OrderByDescending(x => x.VramUsedBytes).FirstOrDefault();
     var lines = new List<string>();
