@@ -7,7 +7,7 @@ using TuiAttribute = Terminal.Gui.Drawing.Attribute;
 
 internal sealed class AppTabStrip : View
 {
-    private static readonly string[] Tabs = ["Main", "Edit llama.cpp", "Crashes", "Diagnostics", "About"];
+    private static readonly string[] Tabs = ["Dashboard", "Backend", "Crashes", "Metrics", "About"];
     private int selectedIndex;
 
     internal AppTabStrip()

@@ -143,7 +143,7 @@ var diagnosticsPage = new View { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.
 #pragma warning disable CS0618
 var diagnosticsText = new TextView { X = 2, Y = 1, Width = Dim.Fill(4), Height = Dim.Fill(2), ReadOnly = true, WordWrap = true };
 var aboutText = new TextView { X = 2, Y = 1, Width = Dim.Fill(4), Height = Dim.Fill(2), ReadOnly = true, WordWrap = true,
-    Text = $"lltop\nLocal llama.cpp server control center\nVersion {System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "development"}\n\nManage server profiles, launch local models, inspect live telemetry, and review run history.\n\nClick a tab to switch sections · Ctrl+Q quit\nMain: Enter start · e edit profile · n create profile · s stop · g resource graph\nTheme: {LltopTheme.CurrentName} · Configuration: {AppConfig.ConfigPath}" };
+    Text = $"lltop\nLocal llama.cpp server control center\nVersion {System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "development"}\n\nManage server profiles, launch local models, inspect live telemetry, and review run history.\n\nClick a tab to switch sections · Ctrl+Q quit\nDashboard: Enter start · e edit profile · n create profile · s stop · g resource graph\nTheme: {LltopTheme.CurrentName} · Configuration: {AppConfig.ConfigPath}" };
 #pragma warning restore CS0618
 var aboutPage = new View { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), Visible = false };
 aboutPage.Add(aboutText);
@@ -196,7 +196,7 @@ void ApplyLayout()
     {
         1 => " Runtime settings ",
         2 => " Failed runs ",
-        3 => " Diagnostics ",
+        3 => " Metrics ",
         4 => " About lltop ",
         _ => ""
     };
