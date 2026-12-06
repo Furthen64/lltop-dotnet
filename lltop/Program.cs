@@ -8,6 +8,11 @@ using Terminal.Gui.Input;
 using Terminal.Gui.ViewBase;
 using Terminal.Gui.Views;
 
+AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+    AppDiagnosticLog.Write($"Unhandled exception (terminating={e.IsTerminating}): {e.ExceptionObject}");
+TaskScheduler.UnobservedTaskException += (_, e) => AppDiagnosticLog.Write("Unobserved task exception", e.Exception);
+AppDiagnosticLog.Write("Application starting");
+
 SingleInstanceLock? instanceLock;
 try { instanceLock = SingleInstanceLock.TryAcquire(); }
 catch (Exception ex)
@@ -874,6 +879,7 @@ async Task Launch(bool restart = false)
 {
     var profile = SelectedProfile();
     if (profile is null) { UpdateStatus("Create a profile first (n)."); return; }
+    AppDiagnosticLog.Write($"Launch requested: profile={profile.Name}, restart={restart}");
     if (!File.Exists(AppConfig.Expand(profile.Model)))
     {
         if (MessageBox.Query(app, "Model not found", $"Model file not found:\n{AppConfig.Expand(profile.Model)}\n\nDelete this profile?", "Cancel", "Delete") == 1)
@@ -928,6 +934,7 @@ async Task Launch(bool restart = false)
             }
         }
         var executable = string.IsNullOrWhiteSpace(profile.LlamaServer) ? cfg.LlamaServer : profile.LlamaServer;
+        AppDiagnosticLog.Write($"Checking server capabilities: {executable}");
         UpdateStatus("Checking llama-server capabilities…");
         var capability = await capabilityCache.GetAsync(executable);
         var plan = LaunchPlanFor(profile, capability);
@@ -947,7 +954,9 @@ async Task Launch(bool restart = false)
         openCodeSyncCancellation?.Dispose();
         openCodeSyncCancellation = null;
         openCodeLaunchState.Invalidate();
+        AppDiagnosticLog.Write($"Starting server: {plan.Executable}");
         await runner.StartAsync(plan, profile, cfg);
+        AppDiagnosticLog.Write($"Server started: pid={runner.ProcessId}, log={runner.LogPath}");
         lock (activeRunGate) activeRunGraphData = RunGraphDataWriter.Create(cfg.RunsDir, profile, runner.StartedAt ?? DateTimeOffset.Now);
         RefreshProfileItems(profile.Name);
         UpdateStatus(plan.RemovedArguments.Count == 0
@@ -957,6 +966,7 @@ async Task Launch(bool restart = false)
     }
     catch (Exception ex)
     {
+        AppDiagnosticLog.Write($"Launch failed: profile={profile.Name}", ex);
         runningProfile = ""; RefreshProfileItems(profile.Name); UpdateStatus(ex.Message);
     }
 }
@@ -1302,6 +1312,7 @@ runner.LineReceived += line => app.Invoke(() =>
 runner.StateChanged += _ => app.Invoke(() => { ApplyLayout(); RefreshProfileItems(runningProfile); RefreshLogs(); UpdateStatus(); });
 runner.Exited += exit => app.Invoke(() =>
 {
+    AppDiagnosticLog.Write($"Server exited: code={exit.ExitCode}, requested={exit.Requested}, error={exit.Error}");
     var name = runningProfile; runningProfile = "";
     var unknownArchitecture = exit.Requested ? null : StartupFailureAnalysis.FindUnknownArchitecture(logLines);
     try { SaveActiveRun(exit); }
@@ -1517,7 +1528,9 @@ _ = Task.Run(async () =>
     }
 });
 _ = Task.Run(async () => { await Task.Delay(50); app.Invoke(() => RefreshProfileItems(runningProfile)); });
-app.Run(win);
+try { app.Run(win); }
+catch (Exception ex) { AppDiagnosticLog.Write("Application loop failed", ex); throw; }
+finally { AppDiagnosticLog.Write("Application loop ended"); }
 monitorCancellation.Cancel();
 serverSearchCancellation?.Cancel();
 
