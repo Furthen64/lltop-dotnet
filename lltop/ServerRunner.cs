@@ -164,15 +164,26 @@ sealed class ServerRunner : IDisposable
     public static IReadOnlyList<string> BuildArguments(Profile p)
         => BuildArgumentSegments(p, new ServerCapabilityRecord()).SelectMany(x => x.Tokens).ToList();
 
-    public static LaunchPlan BuildLaunchPlan(string executable, Profile profile, ServerCapabilityRecord capabilities)
+    public static LaunchPlan BuildLaunchPlan(string executable, Profile profile, ServerCapabilityRecord capabilities) =>
+        BuildLaunchPlanOrGetError(executable, profile, capabilities, out var error)
+        ?? throw new InvalidOperationException(error);
+
+    internal static LaunchPlan? BuildLaunchPlanOrGetError(string executable, Profile profile, ServerCapabilityRecord capabilities, out string? error)
     {
         if (!string.IsNullOrWhiteSpace(profile.ReasoningEffort) && profile.ReasoningEffort != "default"
             && !capabilities.SupportsOption("--reasoning-effort") && !capabilities.SupportsOption("--chat-template-kwargs"))
-            throw new InvalidOperationException("This server cannot apply the selected reasoning effort. Update llama-server or select Default effort.");
+        {
+            error = "This server cannot apply the selected reasoning effort. Update llama-server or select Default effort.";
+            return null;
+        }
         var segments = BuildArgumentSegments(profile, capabilities);
         if (segments.Any(segment => segment.FirstToken == "--chat-template-file")
             && (!capabilities.SupportsOption("--chat-template-file") || !capabilities.SupportsOption("--jinja")))
-            throw new InvalidOperationException("This server cannot apply a Jinja template file. Update llama-server or switch the template mode to Embedded.");
+        {
+            error = "This server cannot apply a Jinja template file. Update llama-server or switch the template mode to Embedded.";
+            return null;
+        }
+        error = null;
         var filteredSegments = FilterSegments(segments, capabilities, out var removed);
         return new LaunchPlan(
             executable,

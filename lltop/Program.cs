@@ -578,7 +578,7 @@ static void RunApplication()
         var gpuName = string.IsNullOrWhiteSpace(runtimeGpuName) ? capability.GpuName : runtimeGpuName;
         resourceGpuBackend = backend;
         resourceGpuName = gpuName;
-        var plan = LaunchPlanFor(p, capability);
+        var plan = InspectLaunchPlan(p, capability, out var compatibilityError);
         var summary = SummaryFor(p.Name);
         var runtimeName = Path.GetFileName(capability.BinaryPath);
         var endpoint = attachedExternal
@@ -603,7 +603,8 @@ static void RunApplication()
         };
         var notice = serverStats.LastError.Length > 0 ? $"Error     {serverStats.LastError}"
             : serverStats.LastHint.Length > 0 ? $"Hint      {serverStats.LastHint}"
-            : plan.RemovedArguments.Count > 0 ? $"Warning   Unsupported options removed: {string.Join(", ", plan.RemovedArguments.Select(x => x.OptionName).Distinct(StringComparer.Ordinal))}"
+            : compatibilityError is not null ? $"Warning   {compatibilityError}"
+            : plan is { RemovedArguments.Count: > 0 } ? $"Warning   Unsupported options removed: {string.Join(", ", plan.RemovedArguments.Select(x => x.OptionName).Distinct(StringComparer.Ordinal))}"
             : !string.IsNullOrWhiteSpace(message) ? $"Info      {message}"
             : "";
         lines.Add(notice);
@@ -926,7 +927,7 @@ static void RunApplication()
                 }
                 if (firstLaunch == FirstLaunchAction.Preview)
                 {
-                    UpdateStatus(FormatPlanSummary(LaunchPlanFor(profile, CapabilitiesFor(profile))));
+                    if (PreviewLaunchPlan(profile) is { } preview) UpdateStatus(FormatPlanSummary(preview));
                     return;
                 }
                 if (firstLaunch == FirstLaunchAction.SetupVision)
@@ -1429,13 +1430,20 @@ static void RunApplication()
         else if (text.Equals("p", StringComparison.OrdinalIgnoreCase))
         {
             var p = SelectedProfile();
-            UpdateStatus(p is null ? "No profile selected." : FormatPlanSummary(LaunchPlanFor(p, CapabilitiesFor(p))));
+            if (p is null) UpdateStatus("No profile selected.");
+            else if (PreviewLaunchPlan(p) is { } plan) UpdateStatus(FormatPlanSummary(plan));
             key.Handled = true;
         }
         else if (text.Equals("c", StringComparison.OrdinalIgnoreCase))
         {
-            var command = (runner.IsActive ? runner.Command : externalServer?.Command ?? (SelectedProfile() is { } p ? FormatPlanCommand(LaunchPlanFor(p, CapabilitiesFor(p))) : "")) ?? "";
-            if (command.Length == 0) UpdateStatus("No runtime command is available.");
+            var command = runner.IsActive ? runner.Command : externalServer?.Command;
+            if (!runner.IsActive && command is null && SelectedProfile() is { } p)
+            {
+                var plan = PreviewLaunchPlan(p);
+                if (plan is null) { key.Handled = true; return; }
+                command = FormatPlanCommand(plan);
+            }
+            if (string.IsNullOrEmpty(command)) UpdateStatus("No runtime command is available.");
             else
             {
                 UpdateStatus(app.Clipboard?.TrySetClipboardData(command) == true ? "Copied runtime command to clipboard." : "Clipboard is unavailable; command shown.");
@@ -1551,16 +1559,23 @@ static void RunApplication()
         AppDiagnosticLog.Write("Application loop ended");
     }
 
-    ServerCapabilityRecord CapabilitiesFor(Profile profile)
-    {
-        var executable = string.IsNullOrWhiteSpace(profile.LlamaServer) ? cfg.LlamaServer : profile.LlamaServer;
-        return capabilityCache.GetCachedOrFallback(executable);
-    }
+    string ExecutableFor(Profile profile) =>
+        string.IsNullOrWhiteSpace(profile.LlamaServer) ? cfg.LlamaServer : profile.LlamaServer;
 
-    LaunchPlan LaunchPlanFor(Profile profile, ServerCapabilityRecord capabilities)
+    ServerCapabilityRecord CapabilitiesFor(Profile profile) =>
+        capabilityCache.GetCachedOrFallback(ExecutableFor(profile));
+
+    LaunchPlan LaunchPlanFor(Profile profile, ServerCapabilityRecord capabilities) =>
+        ServerRunner.BuildLaunchPlan(ExecutableFor(profile), profile, capabilities);
+
+    LaunchPlan? InspectLaunchPlan(Profile profile, ServerCapabilityRecord capabilities, out string? error) =>
+        ServerRunner.BuildLaunchPlanOrGetError(ExecutableFor(profile), profile, capabilities, out error);
+
+    LaunchPlan? PreviewLaunchPlan(Profile profile)
     {
-        var executable = string.IsNullOrWhiteSpace(profile.LlamaServer) ? cfg.LlamaServer : profile.LlamaServer;
-        return ServerRunner.BuildLaunchPlan(executable, profile, capabilities);
+        var plan = InspectLaunchPlan(profile, CapabilitiesFor(profile), out var error);
+        if (error is not null) MessageBox.ErrorQuery(app, "Incompatible profile", error, "OK");
+        return plan;
     }
 }
 

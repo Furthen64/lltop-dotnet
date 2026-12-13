@@ -303,6 +303,22 @@ public sealed class ServerCapabilityCompatibilityTests : IDisposable
     }
 
     [Fact]
+    public void InspectLaunchPlan_ReportsUnsupportedReasoningEffortWithoutThrowing()
+    {
+        var profile = new Profile { Name = "reasoning", Model = "/models/model.gguf", ReasoningEffort = "high" };
+        var capability = Capability(LegacyVersion, LegacyHelp);
+
+        Assert.Null(ServerRunner.BuildLaunchPlanOrGetError("/llama-server", profile, capability, out var error));
+        Assert.Contains("select Default effort", error);
+        Assert.Equal(error, Assert.Throws<InvalidOperationException>(() =>
+            ServerRunner.BuildLaunchPlan("/llama-server", profile, capability)).Message);
+
+        profile.ReasoningEffort = "default";
+        Assert.NotNull(ServerRunner.BuildLaunchPlanOrGetError("/llama-server", profile, capability, out error));
+        Assert.Null(error);
+    }
+
+    [Fact]
     public void ProbeFailure_UsesSafeFallbackAndRemovesModernFlags()
     {
         var cachePath = Path.Combine(root, "fallback-cache.json");
