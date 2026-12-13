@@ -73,6 +73,7 @@ static void RunApplication()
     var historySummaryGeneration = 0;
     var closing = false;
     var currentStatusMessage = "";
+    var launchError = "";
     var logAutoScroll = true;
     var logScrollRow = 0;
     var showingResourceGraph = false;
@@ -279,7 +280,7 @@ static void RunApplication()
     void RefreshDiagnostics()
     {
         var profile = SelectedProfile();
-        var executable = profile is null || string.IsNullOrWhiteSpace(profile.LlamaServer) ? cfg.LlamaServer : profile.LlamaServer;
+        var executable = profile is null ? cfg.LlamaServer : ProfileRuntime.ExecutableFor(profile, cfg);
         var capability = capabilityCache.GetCachedOrFallback(executable);
         var snapshot = resourceStrip.Snapshot;
         diagnosticsText.Text =
@@ -624,11 +625,12 @@ static void RunApplication()
             $"Device    {device}",
             $"Last run  {lastRun}"
         };
-        var notice = serverStats.LastError.Length > 0 ? $"Error     {serverStats.LastError}"
+        var notice = launchError.Length > 0 ? $"Error     {launchError}"
+            : serverStats.LastError.Length > 0 ? $"Error     {serverStats.LastError}"
             : serverStats.LastHint.Length > 0 ? $"Hint      {serverStats.LastHint}"
             : compatibilityError is not null ? $"Warning   {compatibilityError}"
-            : plan is { RemovedArguments.Count: > 0 } ? $"Warning   Unsupported options removed: {string.Join(", ", plan.RemovedArguments.Select(x => x.OptionName).Distinct(StringComparer.Ordinal))}"
             : !string.IsNullOrWhiteSpace(message) ? $"Info      {message}"
+            : plan is { RemovedArguments.Count: > 0 } ? $"Warning   Unsupported options removed: {string.Join(", ", plan.RemovedArguments.Select(x => x.OptionName).Distinct(StringComparer.Ordinal))}"
             : "";
         lines.Add(notice);
         status.Text = string.Join('\n', lines);
@@ -923,6 +925,7 @@ static void RunApplication()
         var profile = SelectedProfile();
         if (profile is null) { UpdateStatus("Create a profile first (n)."); return; }
         AppDiagnosticLog.Write($"Launch requested: profile={profile.Name}, restart={restart}");
+        launchError = "";
         if (!File.Exists(AppConfig.Expand(profile.Model)))
         {
             if (MessageBox.Query(app, "Model not found", $"Model file not found:\n{AppConfig.Expand(profile.Model)}\n\nDelete this profile?", "Cancel", "Delete") == 1)
@@ -976,7 +979,7 @@ static void RunApplication()
                     ShowStartupFailureAnalysis(app, cfg, profile, recent);
                 }
             }
-            var executable = string.IsNullOrWhiteSpace(profile.LlamaServer) ? cfg.LlamaServer : profile.LlamaServer;
+            var executable = ExecutableFor(profile);
             AppDiagnosticLog.Write($"Checking server capabilities: {executable}");
             UpdateStatus("Checking llama-server capabilities…");
             var capability = await capabilityCache.GetAsync(executable);
@@ -1002,15 +1005,22 @@ static void RunApplication()
             AppDiagnosticLog.Write($"Server started: pid={runner.ProcessId}, log={runner.LogPath}");
             lock (activeRunGate) activeRunGraphData = RunGraphDataWriter.Create(cfg.RunsDir, profile, runner.StartedAt ?? DateTimeOffset.Now);
             RefreshProfileItems(profile.Name);
-            UpdateStatus(plan.RemovedArguments.Count == 0
+            var fallbackNotice = !string.IsNullOrWhiteSpace(profile.LlamaServer)
+                && !File.Exists(AppConfig.Expand(profile.LlamaServer))
+                ? $" Profile server '{profile.LlamaServer}' was missing; used '{cfg.LlamaServer}'."
+                : "";
+            UpdateStatus((plan.RemovedArguments.Count == 0
                 ? $"Started successfully. Log: {runner.LogPath}  Graph data: {activeRunGraphData.Path}"
-                : $"Started with compatibility filtering. Removed: {string.Join(", ", plan.RemovedArguments.Select(x => x.OptionName).Distinct(StringComparer.Ordinal))}. Graph data: {activeRunGraphData.Path}");
+                : $"Started with compatibility filtering. Removed: {string.Join(", ", plan.RemovedArguments.Select(x => x.OptionName).Distinct(StringComparer.Ordinal))}. Graph data: {activeRunGraphData.Path}") + fallbackNotice);
             if (cfg.SyncOpenCodeContext) StartOpenCodeContextDiscovery(profile.Port, runner.ProcessId!.Value);
         }
         catch (Exception ex)
         {
             AppDiagnosticLog.Write($"Launch failed: profile={profile.Name}", ex);
-            runningProfile = ""; RefreshProfileItems(profile.Name); UpdateStatus(ex.Message);
+            launchError = ex.Message;
+            runningProfile = ""; RefreshProfileItems(profile.Name); UpdateStatus();
+            try { MessageBox.ErrorQuery(app, "Launch failed", ex.Message, "OK"); }
+            catch (Exception dialogError) { AppDiagnosticLog.Write("Launch error dialog failed", dialogError); }
         }
     }
 
@@ -1366,6 +1376,10 @@ static void RunApplication()
             MessageBox.Query(app, "Unsupported model architecture",
                 $"llama-server does not recognize the GGUF architecture '{unknownArchitecture}'.\n\nUse a llama.cpp runtime that supports this architecture, then retry.\n\nLog file:\n{runner.LogPath}",
                 "OK");
+        else if (!exit.Requested && !closing && (exit.ExitCode != 0 || exit.Error is not null))
+            MessageBox.ErrorQuery(app, "Server exited",
+                $"llama-server exited before it was stopped (exit {exit.ExitCode}).{(exit.Error is null ? "" : $"\n{exit.Error}")}\n\nLog file:\n{runner.LogPath}",
+                "OK");
     });
     profileList.ValueChanged += (_, _) =>
     {
@@ -1582,8 +1596,7 @@ static void RunApplication()
         AppDiagnosticLog.Write("Application loop ended");
     }
 
-    string ExecutableFor(Profile profile) =>
-        string.IsNullOrWhiteSpace(profile.LlamaServer) ? cfg.LlamaServer : profile.LlamaServer;
+    string ExecutableFor(Profile profile) => ProfileRuntime.ExecutableFor(profile, cfg);
 
     ServerCapabilityRecord CapabilitiesFor(Profile profile) =>
         capabilityCache.GetCachedOrFallback(ExecutableFor(profile));

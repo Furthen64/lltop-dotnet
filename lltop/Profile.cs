@@ -116,7 +116,7 @@ sealed class Profile
         ExtraArgs = [.. ExtraArgs], SourcePath = SourcePath
     };
 
-    public void Validate(bool forLaunch = false, AppConfig? cfg = null)
+    public void Validate(bool forLaunch = false, AppConfig? cfg = null, string? serverOverride = null)
     {
         if (string.IsNullOrWhiteSpace(Name)) throw new InvalidOperationException("Profile name is required.");
         if (Port is < 1 or > 65535) throw new InvalidOperationException("Port must be between 1 and 65535.");
@@ -147,7 +147,9 @@ sealed class Profile
                 throw new InvalidOperationException("Vision requires mmproj-BF16.gguf from the same model family.");
         }
         if (!forLaunch) return;
-        var server = string.IsNullOrWhiteSpace(LlamaServer) ? cfg?.LlamaServer : LlamaServer;
+        var server = string.IsNullOrWhiteSpace(serverOverride)
+            ? (string.IsNullOrWhiteSpace(LlamaServer) ? cfg?.LlamaServer : LlamaServer)
+            : serverOverride;
         if (string.IsNullOrWhiteSpace(server)) throw new InvalidOperationException("llama-server path is required.");
         if (!File.Exists(server)) throw new FileNotFoundException("llama-server was not found.", server);
         if (string.IsNullOrWhiteSpace(Model)) throw new InvalidOperationException("Model path is required.");

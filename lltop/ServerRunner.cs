@@ -35,7 +35,7 @@ sealed class ServerRunner : IDisposable
         try
         {
             if (IsActive) throw new InvalidOperationException("A llama-server process is already active.");
-            profile.Validate(true, cfg);
+            profile.Validate(true, cfg, plan.Executable);
             SetState(RunnerState.Starting);
             stopRequested = false;
             LastExit = null;
