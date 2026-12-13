@@ -22,6 +22,7 @@ bld/
 [Oo]bj/
 [Ll]og/
 [Ll]ogs/
+crashreport.log
 
 # .NET Core
 project.lock.json
