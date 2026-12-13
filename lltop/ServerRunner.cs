@@ -40,12 +40,7 @@ sealed class ServerRunner : IDisposable
             stopRequested = false;
             LastExit = null;
             var currentGeneration = ++generation;
-            var info = new ProcessStartInfo(plan.Executable)
-            {
-                UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
-                CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(plan.Executable) ?? Environment.CurrentDirectory
-            };
-            foreach (var arg in plan.FilteredArguments) info.ArgumentList.Add(arg);
+            var info = ServerProcess.Create(plan.Executable, plan.FilteredArguments, cfg.HardwareBackend == "intel" ? cfg.IntelEnvironmentScript : "");
 
             Directory.CreateDirectory(cfg.LogsDir);
             LogPath = UniqueLogPath(cfg.LogsDir, profile.Name);

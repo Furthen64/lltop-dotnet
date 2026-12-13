@@ -91,20 +91,15 @@ interface IServerProbeExecutor
 sealed class ProcessServerProbeExecutor : IServerProbeExecutor
 {
     static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+    readonly string environmentScript;
+
+    public ProcessServerProbeExecutor(string environmentScript = "") => this.environmentScript = environmentScript;
 
     public ProbeCommandResult Run(string executable, string argument)
     {
         try
         {
-            var info = new ProcessStartInfo(executable)
-            {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-                WorkingDirectory = Path.GetDirectoryName(executable) ?? Environment.CurrentDirectory
-            };
-            info.ArgumentList.Add(argument);
+            var info = ServerProcess.Create(executable, [argument], environmentScript);
             using var process = new Process { StartInfo = info };
             if (!process.Start()) return ProbeCommandResult.Failure("llama-server did not start.");
             var outputTask = process.StandardOutput.ReadToEndAsync();

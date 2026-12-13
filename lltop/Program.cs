@@ -55,7 +55,12 @@ static void RunApplication()
     var selected = Math.Max(0, profiles.FindIndex(p => p.Name.Equals(cfg.DefaultProfile, StringComparison.OrdinalIgnoreCase)));
     var selectedProfileListItem = 0;
     using var runner = new ServerRunner();
-    var capabilityCache = new ServerCapabilityCache(Path.Combine(Path.GetDirectoryName(AppConfig.ConfigPath) ?? cfg.LogsDir, "server-capabilities.json"));
+    ServerCapabilityCache CreateCache() {
+        var script = cfg.HardwareBackend == "intel" ? cfg.IntelEnvironmentScript : "";
+        var suffix = script.Length == 0 ? "" : "-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(script + File.GetLastWriteTimeUtc(script).Ticks)));
+        return new ServerCapabilityCache(Path.Combine(Path.GetDirectoryName(AppConfig.ConfigPath)!, $"server-capabilities{suffix}.json"), new ProcessServerProbeExecutor(script));
+    }
+    var capabilityCache = CreateCache();
     var runningProfile = "";
     Profile? activeProfile = null;
     var serverStats = new ServerStats();
@@ -126,6 +131,11 @@ static void RunApplication()
     var serverPathLabel = new Label { X = 2, Y = 0, Width = 22, Text = "llama.cpp folder" };
     var serverPathField = new TextField { X = 25, Y = 0, Width = Dim.Fill(4), Text = initialServerFolder };
     var serverPathHelp = new Label { X = 25, Y = 1, Width = Dim.Fill(4), Text = "Enter a folder to search for llama-server, including its subfolders." };
+    var backendLabel = new Label { X = 2, Y = 8, Width = 22, Text = "Hardware backend" };
+    bool intel = cfg.HardwareBackend == "intel";
+    var backendSelector = new Button { X = 25, Y = 8, Text = intel ? "Intel" : "NVIDIA" };
+    var intelScriptLabel = new Label { X = 2, Y = 9, Text = "oneAPI setvars.sh", Visible = cfg.HardwareBackend == "intel" };
+    var intelScriptField = new TextField { X = 25, Y = 9, Width = Dim.Fill(4), Text = cfg.IntelEnvironmentScript, Visible = cfg.HardwareBackend == "intel" };
     var serverSearchStatus = new Label { X = 2, Y = 2, Width = Dim.Fill(4), Height = 1, Text = "Enter a build/install folder to find llama-server." };
     var serverCandidateLabel = new Label { X = 2, Y = 3, Width = Dim.Fill(4), Text = "Found binaries · choose the one to use" };
     var serverCandidateItems = new ObservableCollection<string>();
@@ -139,12 +149,11 @@ static void RunApplication()
     LltopTheme.ApplyAnalysis(serverMetadataText);
     var modelsPathLabel = new Label { X = 2, Y = 7, Width = 22, Text = "Models directory" };
     var modelsPathField = new TextField { X = 25, Y = 7, Width = Dim.Fill(4), Text = cfg.ModelsDir };
-    var modelsPathHelp = new Label { X = 25, Y = 8, Width = Dim.Fill(4), Text = "Folder used to discover models. Profile-specific server paths take precedence." };
     var saveConfigButton = new Button { X = Pos.AnchorEnd(19), Y = Pos.AnchorEnd(1), Text = "Save settings", Enabled = false };
     var configMessage = new Label { X = 2, Y = Pos.AnchorEnd(1), Width = Dim.Fill(22), Height = 1, Text = "Save to use these settings for future launches." };
     var metadataHelp = new Label { X = 2, Y = Pos.AnchorEnd(6), Width = Dim.Fill(4), Height = 4,
         Text = "Reading these details:\nVersion and build identify the binary; backend and GPU show what it reports.\nProbe shows whether version and help commands worked. If unavailable, check the probe note.\nCompatibility describes how lltop adapts launch options; safe fallback means detection was incomplete." };
-    editPage.Add(serverPathLabel, serverPathField, serverPathHelp, serverSearchStatus, serverCandidateLabel, serverCandidateList, serverMetadataFrame, modelsPathLabel, modelsPathField, modelsPathHelp, saveConfigButton, configMessage, metadataHelp);
+    editPage.Add(serverPathLabel, serverPathField, serverPathHelp, backendLabel, backendSelector, intelScriptLabel, intelScriptField, serverSearchStatus, serverCandidateLabel, serverCandidateList, serverMetadataFrame, modelsPathLabel, modelsPathField, saveConfigButton, configMessage, metadataHelp);
     var serverCandidates = new List<string>();
     var selectedServerBinary = "";
     var updatingServerCandidates = false;
@@ -429,6 +438,15 @@ static void RunApplication()
 
     tabStrip.SelectedIndexChanged += SelectTab;
     serverPathField.ValueChanged += (_, _) => { configMessage.Text = "Unsaved changes"; QueueServerSearch(serverPathField.Text); };
+    backendSelector.Accepting += (_, e) =>
+    {
+        e.Handled = true;
+        intel = !intel;
+        backendSelector.Text = intel ? "Intel" : "NVIDIA";
+        intelScriptLabel.Visible = intelScriptField.Visible = intel;
+        configMessage.Text = "Save settings to probe with this hardware.";
+    };
+    intelScriptField.ValueChanged += (_, _) => configMessage.Text = "Save settings to probe with this script.";
     modelsPathField.ValueChanged += (_, _) => configMessage.Text = "Unsaved changes";
     serverCandidateList.ValueChanged += (_, _) =>
     {
@@ -451,10 +469,15 @@ static void RunApplication()
             if (string.IsNullOrWhiteSpace(selectedServerBinary) || !File.Exists(selectedServerBinary))
                 throw new InvalidOperationException("Choose a discovered llama-server binary first.");
             if (string.IsNullOrWhiteSpace(modelsPathField.Text)) throw new InvalidOperationException("The models directory is required.");
+            var script = AppConfig.Expand(intelScriptField.Text.Trim());
+            if (intel && !File.Exists(script)) throw new InvalidOperationException($"oneAPI script not found: {script}");
+            cfg.HardwareBackend = intel ? "intel" : "nvidia";
+            cfg.IntelEnvironmentScript = script;
             cfg.LlamaServer = selectedServerBinary;
             cfg.ModelsDir = AppConfig.Expand(modelsPathField.Text.Trim());
             cfg.Save();
-            _ = capabilityCache.RefreshAsync(cfg.LlamaServer);
+            capabilityCache = CreateCache();
+            UpdateSelectedServerBinary();
             configMessage.Text = "Saved. These paths will be used for future model discovery and launches.";
             RefreshDiagnostics();
             UpdateStatus("Runtime settings saved.");
