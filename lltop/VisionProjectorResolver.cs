@@ -14,14 +14,25 @@ static class VisionProjectorResolver
     public static bool SupportsModel(string modelPath)
     {
         var name = Path.GetFileName(modelPath).Replace('_', '-');
-        return (name.Contains("qwen3.6", StringComparison.OrdinalIgnoreCase) &&
+        if ((name.Contains("qwen3.6", StringComparison.OrdinalIgnoreCase) &&
                 name.Contains("35b-a3b", StringComparison.OrdinalIgnoreCase)) ||
                (name.Contains("qwen3.8", StringComparison.OrdinalIgnoreCase) &&
-                name.Contains("27b", StringComparison.OrdinalIgnoreCase));
+                name.Contains("27b", StringComparison.OrdinalIgnoreCase))) return true;
+        // New Qwen releases often use architecture names that do not encode their
+        // generation in the filename. Trust GGUF's architecture and image token metadata.
+        try
+        {
+            var metadata = GgufMetadataReader.Read(modelPath);
+            var architecture = metadata.String("general.architecture");
+            return architecture?.StartsWith("qwen", StringComparison.OrdinalIgnoreCase) == true &&
+                   metadata.Values.Keys.Any(key => key.EndsWith(".image_token_id", StringComparison.Ordinal));
+        }
+        catch { return false; }
     }
 
     public static bool IsExpectedProjector(string projectorPath) =>
-        Path.GetFileName(projectorPath).Equals(ExpectedProjectorName, StringComparison.OrdinalIgnoreCase);
+        Path.GetFileName(projectorPath).StartsWith("mmproj", StringComparison.OrdinalIgnoreCase) &&
+        Path.GetExtension(projectorPath).Equals(".gguf", StringComparison.OrdinalIgnoreCase);
 
     public static VisionProjectorMatch FindBeside(string modelPath)
     {
@@ -74,7 +85,8 @@ static class VisionProjectorResolver
                 text.Append(' ').Append(value);
         var normalized = new string(text.ToString().ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
         var tokens = Tokenize(text.ToString());
-        if (normalized.Contains("qwen36")) tokens.Add("qwen36");
+        foreach (var generation in new[] { "qwen36", "qwen38", "qwen4" })
+            if (normalized.Contains(generation)) tokens.Add(generation);
         if (normalized.Contains("35ba3b")) tokens.Add("35ba3b");
         return tokens;
     }

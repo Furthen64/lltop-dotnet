@@ -2027,8 +2027,8 @@ static bool ShowVisionSetup(IApplication app, Profile profile)
     void Describe(string? scanMessage = null)
     {
         message.Text = supportsVision
-            ? $"This model can accept images with a matching vision projector.\n\nModel: {Path.GetFileName(profile.Model)}\nFolder: {modelFolder}\n\nPut {VisionProjectorResolver.ExpectedProjectorName} from this model family in that folder, then refresh.\n{scanMessage ?? match?.Message ?? "No projector has been selected."}"
-            : $"Vision setup is not available for {Path.GetFileName(profile.Model)}.\n\nlltop currently supports vision for Qwen3.6-35B-A3B and Qwen3.8-27B model GGUFs with\n{VisionProjectorResolver.ExpectedProjectorName}. You can still launch this model for text chat.";
+            ? $"This model can accept images with a matching vision projector.\n\nModel: {Path.GetFileName(profile.Model)}\nFolder: {modelFolder}\n\nPut a matching mmproj*.gguf from this model family in that folder, then refresh.\n{scanMessage ?? match?.Message ?? "No projector has been selected."}"
+            : $"Vision setup is not available for {Path.GetFileName(profile.Model)}.\n\nlltop detects supported Qwen vision models from GGUF metadata and looks for sibling mmproj*.gguf files. You can still launch this model for text chat.";
     }
 
     Describe();

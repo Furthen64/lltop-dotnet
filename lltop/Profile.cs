@@ -142,9 +142,9 @@ sealed class Profile
             if (string.IsNullOrWhiteSpace(Mmproj))
                 throw new InvalidOperationException("Vision requires an mmproj path.");
             if (!VisionProjectorResolver.SupportsModel(Model))
-                throw new InvalidOperationException("Vision currently supports Qwen3.6-35B-A3B and Qwen3.8-27B model GGUFs.");
+                throw new InvalidOperationException("Vision requires a supported Qwen model GGUF with image-token metadata.");
             if (!VisionProjectorResolver.IsExpectedProjector(Mmproj))
-                throw new InvalidOperationException("Vision requires mmproj-BF16.gguf from the same model family.");
+                throw new InvalidOperationException("Vision requires an mmproj*.gguf projector from the same model family.");
         }
         if (!forLaunch) return;
         var server = string.IsNullOrWhiteSpace(serverOverride)
