@@ -569,7 +569,7 @@ static void RunApplication()
         currentStatusMessage = message;
         var p = SelectedProfile();
         var state = runner.IsActive ? runner.State.ToString().ToUpperInvariant() : externalServer is null ? runner.State.ToString().ToUpperInvariant() : $"EXTERNAL {externalServer.State.ToString().ToUpperInvariant()}";
-        headerState.Text = state switch
+        var headerStatus = state switch
         {
             "RUNNING" => "● SERVER LIVE",
             "STARTING" => "◌ STARTING",
@@ -578,6 +578,16 @@ static void RunApplication()
             _ when state.StartsWith("EXTERNAL", StringComparison.Ordinal) => "● EXTERNAL",
             _ => "○ SERVER IDLE"
         };
+        if (state == "RUNNING")
+        {
+            var liveProfile = profiles.FirstOrDefault(item => item.Name.Equals(runningProfile, StringComparison.OrdinalIgnoreCase));
+            if (liveProfile is not null)
+            {
+                var build = CapabilitiesFor(liveProfile).BuildNumber;
+                if (build is not null) headerStatus = $"llama-server v{build.Value}  ● SERVER LIVE";
+            }
+        }
+        headerState.Text = headerStatus;
         var pidValue = runner.ProcessId ?? externalServer?.Pid;
         var pid = pidValue is int id ? $"  PID {id}" : "";
         var uptime = runner.StartedAt is { } started && runner.IsActive ? $"  Uptime {(DateTimeOffset.Now - started):hh\\:mm\\:ss}" : "";
@@ -1646,6 +1656,7 @@ static bool EditProfile(IApplication app, Profile profile, string title)
     Field(general, "alias", "Alias", profile.Alias, 50, 7, 30);
     Field(general, "host", "Host", profile.Host, 2, 9, 16); Field(general, "port", "Port", profile.Port.ToString(), 29, 9, 6);
     Field(general, "ctx", "Context", profile.Ctx.ToString(), 2, 11, 8); Field(general, "ngl", "GPU layers", profile.Ngl.ToString(), 29, 11, 5);
+    general.Add(new Label { X = 2, Y = 12, Text = "Context examples (tokens): 64K = 65,536 · 128K = 131,072 · 192K = 196,608 · 208K = 212,992 · 256K = 262,144" });
     Field(general, "templateMode", "Mode auto/embedded/custom", string.IsNullOrWhiteSpace(profile.ChatTemplateMode)
         ? (string.IsNullOrWhiteSpace(profile.ChatTemplate) ? "auto" : "legacy") : profile.ChatTemplateMode, 2, 29, 15);
     Field(general, "templateFile", "Custom Jinja file", profile.ChatTemplateFile, 2, 31, 72);
