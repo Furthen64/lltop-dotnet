@@ -205,7 +205,7 @@ static void RunApplication()
         help.Text = selectedTab != 0
             ? "Click a tab or focus the tab row and use ←/→   Ctrl+Q Quit"
             : expandedHelp
-            ? "NAVIGATION  [←/→] Sections   [↑/↓] Select   [Enter] Start   [Ctrl+Q] Quit\nSERVER      [s] Stop   [K] Force stop   [r] Restart   [p] Preview   [c] Show/copy command\nPROFILES    [n] New   [e] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune missing-model profiles   [Ctrl+F] Favorite/unfavorite   [F5/Ctrl+R] Find models\nBENCHMARK   [b] Setup/start   [B] Cancel   idle server required   reports → benchmarks_dir\nLOG & RUNS  [g] Resource graph   [l] Toggle follow   [L] Show log path   [↑/PgUp] Pause log follow   [↓/PgDn/End] Resume at bottom   [H] History\nTHEME       [t] Cycle theme ({LltopTheme.CurrentName})   [h/?] Show fewer keys"
+            ? "NAVIGATION  [←/→] Sections   [↑/↓] Select   [Enter] Start   [Ctrl+Q] Quit\nSERVER      [s] Stop   [K] Force stop   [r] Restart   [p] Preview   [c] Show/copy command\nPROFILES    [n] New   [e] Edit   [d] Duplicate   [x] Delete   [Ctrl+X] Prune missing-model profiles   [Ctrl+F] Favorite/unfavorite   [F5/Ctrl+R] Find models\nBENCHMARK   [b] Setup/start   [B] Cancel   idle server required   reports → benchmarks_dir\nLOG & RUNS  [g] Resource graph   [l] Toggle follow   [L] Show log path   [↑/PgUp] Pause log follow   [↓/PgDn/End] Resume at bottom   [H] History\nTHEME       [t] Cycle theme ({LltopTheme.CurrentName})   [i] Toggle rich/basic icons   [h/?] Show fewer keys"
             : "Enter Start · e Edit · n New · F5 Find models · s Stop · g Graph · H History · h Keys · Ctrl+Q Quit";
         var narrow = win.Viewport.Width is > 0 and < 84;
         var reserved = (narrow ? 20 : 10) + helpHeight + 1;
@@ -511,13 +511,14 @@ static void RunApplication()
                     // remain visible as broken even if it is selected or a new launch is pending.
                     var marker = UiText.ProfileGlyph(
                         isBroken: !File.Exists(AppConfig.Expand(p.Model)) || summary?.LastExitCode is not null and not 0,
-                        isRunning: p.Name.Equals(runningProfile, StringComparison.OrdinalIgnoreCase) && runner.State == RunnerState.Running);
+                        isRunning: p.Name.Equals(runningProfile, StringComparison.OrdinalIgnoreCase) && runner.State == RunnerState.Running,
+                        rich: cfg.RichGlyphs);
                     var modelSize = CompactModelSize(p.Model);
                     var mmSize = p.Vision ? CompactProjectorSizes(p.Mmproj) : "";
                     rows.Add(new UiText.ProfileRowData(marker, p.Vision, p.Name, p.Tags, modelSize, mmSize));
                 }
                 var favoriteCount = profiles.Count(p => p.Favorite);
-                foreach (var (line, index) in UiText.ProfileRows(rows, width).Select((line, index) => (line, index)))
+                foreach (var (line, index) in UiText.ProfileRows(rows, width, cfg.RichGlyphs).Select((line, index) => (line, index)))
                 {
                     if (index == favoriteCount && favoriteCount > 0) profileItems.Add(new string('─', width));
                     profileItems.Add(line);
@@ -571,12 +572,12 @@ static void RunApplication()
         var state = runner.IsActive ? runner.State.ToString().ToUpperInvariant() : externalServer is null ? runner.State.ToString().ToUpperInvariant() : $"EXTERNAL {externalServer.State.ToString().ToUpperInvariant()}";
         var headerStatus = state switch
         {
-            "RUNNING" => "● SERVER LIVE",
-            "STARTING" => "◌ STARTING",
-            "STOPPING" => "◌ STOPPING",
-            "FAILED" => "● START FAILED",
-            _ when state.StartsWith("EXTERNAL", StringComparison.Ordinal) => "● EXTERNAL",
-            _ => "○ SERVER IDLE"
+            "RUNNING" => cfg.RichGlyphs ? "🟢 SERVER LIVE" : "● SERVER LIVE",
+            "STARTING" => cfg.RichGlyphs ? "⏳ STARTING" : "◌ STARTING",
+            "STOPPING" => cfg.RichGlyphs ? "⏳ STOPPING" : "◌ STOPPING",
+            "FAILED" => cfg.RichGlyphs ? "❗ START FAILED" : "● START FAILED",
+            _ when state.StartsWith("EXTERNAL", StringComparison.Ordinal) => cfg.RichGlyphs ? "🔗 EXTERNAL" : "● EXTERNAL",
+            _ => cfg.RichGlyphs ? "⚪ SERVER IDLE" : "○ SERVER IDLE"
         };
         if (state == "RUNNING")
         {
@@ -584,7 +585,7 @@ static void RunApplication()
             if (liveProfile is not null)
             {
                 var build = CapabilitiesFor(liveProfile).BuildNumber;
-                if (build is not null) headerStatus = $"llama-server v{build.Value}  ● SERVER LIVE";
+                if (build is not null) headerStatus = $"llama-server v{build.Value}  {headerStatus}";
             }
         }
         headerState.Text = headerStatus;
@@ -1237,6 +1238,15 @@ static void RunApplication()
         UpdateStatus("Cancelling benchmark and stopping its server…");
     }
 
+    void ToggleGlyphs()
+    {
+        cfg.RichGlyphs = !cfg.RichGlyphs;
+        RefreshProfileItems();
+        try { cfg.Save(); }
+        catch (Exception ex) { UpdateStatus($"Icon mode changed for this session but could not save: {ex.Message}"); return; }
+        UpdateStatus(cfg.RichGlyphs ? "Rich icons enabled." : "Basic icons enabled.");
+    }
+
     void CycleTheme()
     {
         var themes = LltopTheme.Ids.ToList();
@@ -1499,6 +1509,7 @@ static void RunApplication()
             key.Handled = true;
         }
         else if (text == "b") { _ = RunBenchmark(); key.Handled = true; }
+        else if (text == "i") { ToggleGlyphs(); key.Handled = true; }
         else if (text == "B") { CancelBenchmark(); key.Handled = true; }
         else if (text.Equals("t", StringComparison.OrdinalIgnoreCase)) { CycleTheme(); key.Handled = true; }
         else if (text == "L") { ShowLogPath(); key.Handled = true; }

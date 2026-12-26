@@ -1,7 +1,23 @@
 using Xunit;
+using Terminal.Gui.Text;
 
 public sealed class UiTextTests
 {
+    [Theory]
+    [InlineData(28)]
+    [InlineData(51)]
+    public void RichProfileRowsMatchHeaderCellWidth(int width)
+    {
+        var rows = UiText.ProfileRows([
+            new("❗", true, "模型模型模型模型模型", ["猫猫猫猫猫"], "2G", "1G"),
+            new("⚪", false, "tiny", [], "2G", "1G")
+        ], width, rich: true);
+
+        Assert.All(rows, row => Assert.Equal(UiText.ProfileHeader(width).GetColumns(), row.GetColumns()));
+        Assert.StartsWith("❗ 🆅", rows[0]);
+        Assert.Equal(rows[0][..rows[0].IndexOf("2G")].GetColumns(), rows[1][..rows[1].IndexOf("2G")].GetColumns());
+    }
+
     [Theory]
     [InlineData(3, 2, 4)]
     [InlineData(3, 4, 2)]

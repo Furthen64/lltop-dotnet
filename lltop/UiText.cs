@@ -1,6 +1,10 @@
+using System.Globalization;
+using Terminal.Gui.Text;
+
 static class UiText
 {
-    public static string ProfileGlyph(bool isBroken, bool isRunning) =>
+    public static string ProfileGlyph(bool isBroken, bool isRunning, bool rich = false) =>
+        rich ? (isBroken ? "❗" : isRunning ? "🟢" : "⚪") :
         isBroken ? "!" : isRunning ? "●" : "○";
 
     public sealed record ProfileRowData(string Marker, bool Vision, string Name, IReadOnlyList<string> Tags, string ModelSize, string MmSize)
@@ -23,22 +27,22 @@ static class UiText
     {
         var columns = ProfileColumnWidths(width);
         return new string(' ', columns.Prefix)
-            + MiddleEllipsize("PROFILE", columns.Name).PadRight(columns.Name)
-            + new string(' ', columns.Gap) + MiddleEllipsize("TAGS", columns.Tags).PadRight(columns.Tags)
-            + new string(' ', columns.Gap) + MiddleEllipsize("MODELSIZE", columns.ModelSize).PadLeft(columns.ModelSize)
-            + new string(' ', columns.Gap) + MiddleEllipsize("MMSIZE", columns.MmSize).PadLeft(columns.MmSize);
+            + Field("PROFILE", columns.Name)
+            + new string(' ', columns.Gap) + Field("TAGS", columns.Tags)
+            + new string(' ', columns.Gap) + Field("MODELSIZE", columns.ModelSize, rightAlign: true)
+            + new string(' ', columns.Gap) + Field("MMSIZE", columns.MmSize, rightAlign: true);
     }
 
     static bool HasFavoritesDivider(int profileCount, int favoriteCount) => favoriteCount > 0 && favoriteCount < profileCount;
 
     // Columns: glyph · [V] slot · profile · tags · model size · projector size.
-    public static List<string> ProfileRows(IEnumerable<ProfileRowData> source, int width)
+    public static List<string> ProfileRows(IEnumerable<ProfileRowData> source, int width, bool rich = false)
     {
         var lines = new List<string>();
         width = Math.Max(12, width);
         var parts = source.Select(r =>
         {
-            var prefix = r.Marker + " " + (r.Vision ? "[V] " : "    ");
+            var prefix = rich ? Field(r.Marker, 2) + " " + Field(r.Vision ? "🆅" : "", 2) + " " : r.Marker + " " + (r.Vision ? "[V] " : "    ");
             return (R: r, Prefix: prefix);
         }).ToList();
         if (parts.Count == 0) return lines;
@@ -48,10 +52,10 @@ static class UiText
         {
             var tagText = string.Join(", ", part.R.Tags.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()));
             lines.Add(part.Prefix
-                + MiddleEllipsize(part.R.Name, columns.Name).PadRight(columns.Name)
-                + new string(' ', columns.Gap) + MiddleEllipsize(tagText, columns.Tags).PadRight(columns.Tags)
-                + new string(' ', columns.Gap) + MiddleEllipsize(part.R.ModelSize, columns.ModelSize).PadLeft(columns.ModelSize)
-                + new string(' ', columns.Gap) + MiddleEllipsize(part.R.MmSize, columns.MmSize).PadLeft(columns.MmSize));
+                + Field(part.R.Name, columns.Name)
+                + new string(' ', columns.Gap) + Field(tagText, columns.Tags)
+                + new string(' ', columns.Gap) + Field(part.R.ModelSize, columns.ModelSize, rightAlign: true)
+                + new string(' ', columns.Gap) + Field(part.R.MmSize, columns.MmSize, rightAlign: true));
         }
         return lines;
     }
@@ -103,6 +107,32 @@ static class UiText
         var tags = Math.Min(12, flexible / 3);
         var name = flexible - tags;
         return (prefix, gap, name, tags, modelSize, mmSize);
+    }
+
+    static string Field(string value, int width, bool rightAlign = false)
+    {
+        if (value.GetColumns() > width)
+        {
+            var elements = StringInfo.ParseCombiningCharacters(value);
+            string Take(int budget, bool fromEnd)
+            {
+                int start = value.Length, end = 0;
+                for (int step = 0; step < elements.Length; step++)
+                {
+                    int i = fromEnd ? elements.Length - 1 - step : step;
+                    int next = i + 1 < elements.Length ? elements[i + 1] : value.Length;
+                    budget -= value[elements[i]..next].GetColumns();
+                    if (budget < 0) break;
+                    start = Math.Min(start, elements[i]);
+                    end = Math.Max(end, next);
+                }
+                return end > start ? value[start..end] : "";
+            }
+            value = width <= 3 ? Take(width, false)
+                : Take(width / 2, false) + "…" + Take((width - 1) / 2, true);
+        }
+        var padding = new string(' ', width - value.GetColumns());
+        return rightAlign ? padding + value : value + padding;
     }
 
     public static string MiddleEllipsize(string value, int width)

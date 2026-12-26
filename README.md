@@ -112,6 +112,8 @@ that value as well.
 
 ## Theme
 
+Dashboard icons default to rich glyphs. ⚪ means idle, 🟢 running, ❗ a profile problem, and 🆅 vision support. Press `i` on the dashboard for the basic symbols, or set `rich_glyphs = false` in the configuration. The choice persists independently of the color theme.
+
 lltop ships with the `midnight` (default) and `nord` themes. Press `t` in the
 main window to cycle between them; the choice is saved to configuration. You can
 also set `theme = "midnight"` or `theme = "nord"` in
