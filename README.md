@@ -112,7 +112,7 @@ that value as well.
 
 ## Theme
 
-Dashboard icons default to rich glyphs. ⚪ means idle, 🟢 running, ❗ a profile problem, and 🆅 vision support. Press `i` on the dashboard for the basic symbols, or set `rich_glyphs = false` in the configuration. The choice persists independently of the color theme.
+The first launch starts with basic dashboard icons and offers a 10-second rich icon preview. Choose **OK, Save** to keep rich icons. Escape, **Use basic**, or letting the timer expire keeps basic icons. ⚪ means idle, 🟢 running, ❗ a profile problem, and 🆅 vision support. Press `i` on the dashboard to preview rich icons again or switch back to basic, or set `rich_glyphs = false` in the configuration. The choice persists independently of the color theme.
 
 lltop ships with the `midnight` (default) and `nord` themes. Press `t` in the
 main window to cycle between them; the choice is saved to configuration. You can

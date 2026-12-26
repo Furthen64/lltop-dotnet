@@ -24,6 +24,39 @@ catch (Exception ex)
     AppDiagnosticLog.ReportCrash(crashReportPath, "Fatal application error", ex);
 }
 
+static bool ConfirmRichIcons(IApplication app)
+{
+    using var dialog = new Dialog { Title = "Rich icon preview", Width = Dim.Percent(90), Height = 9 };
+    var sample = new Label { X = 1, Y = 0, Width = Dim.Fill(), Text = "⚪ Idle    🟢 Running    ❗ Problem    🆅 Vision" };
+    var countdown = new Label { X = 1, Y = 2, Width = Dim.Fill(), Text = "Returning to basic icons in 10 seconds." };
+    var revert = new Button { Text = "Use basic" };
+    var save = new Button { Text = "OK, Save", IsDefault = true };
+    dialog.Add(sample, countdown);
+    dialog.AddButton(save);
+    dialog.AddButton(revert);
+
+    var elapsed = Stopwatch.StartNew();
+    var duration = TimeSpan.FromSeconds(10);
+    bool confirmed = false;
+    save.Accepting += (_, _) => { confirmed = elapsed.Elapsed < duration; app.RequestStop(); };
+    revert.Accepting += (_, _) => app.RequestStop();
+    dialog.KeyDown += (_, key) =>
+    {
+        if (key.KeyCode == KeyCode.Esc) { key.Handled = true; app.RequestStop(); }
+    };
+    var timer = app.AddTimeout(TimeSpan.FromMilliseconds(100), () =>
+    {
+        var remaining = (int)Math.Ceiling((duration - elapsed.Elapsed).TotalSeconds);
+        if (remaining <= 0) { app.RequestStop(); return false; }
+        countdown.Text = $"Returning to basic icons in {remaining} seconds.";
+        return true;
+    });
+    if (timer is null) return false;
+    try { app.Run(dialog); }
+    finally { app.RemoveTimeout(timer); }
+    return confirmed;
+}
+
 static void RunApplication()
 {
     SingleInstanceLock? instanceLock;
@@ -46,7 +79,22 @@ static void RunApplication()
     app.Init();
     var cfg = AppConfig.Load();
     var knownTheme = LltopTheme.Select(cfg.Theme);
-    if (cfg.IsFirstRun && !RunFirstRunWizard(app, cfg)) return;
+    if (cfg.IsFirstRun)
+    {
+        if (!RunFirstRunWizard(app, cfg)) return;
+        if (MessageBox.Query(app, "Dashboard icons",
+            "Basic icons are active. Try rich icons for 10 seconds?", "Keep basic", "Try rich icons") == 1
+            && ConfirmRichIcons(app))
+        {
+            cfg.RichGlyphs = true;
+            try { cfg.Save(); }
+            catch (Exception ex)
+            {
+                cfg.RichGlyphs = false;
+                MessageBox.Query(app, "Dashboard icons", $"Could not save rich icons. Using basic icons.\n{ex.Message}", "OK");
+            }
+        }
+    }
 
     var store = new ProfileStore(cfg.ProfilesDir);
     var removedLegacyStarter = FirstRunProfiles.RemoveLegacyStarter(cfg);
@@ -1240,6 +1288,7 @@ static void RunApplication()
 
     void ToggleGlyphs()
     {
+        if (!cfg.RichGlyphs && !ConfirmRichIcons(app)) return;
         cfg.RichGlyphs = !cfg.RichGlyphs;
         RefreshProfileItems();
         try { cfg.Save(); }

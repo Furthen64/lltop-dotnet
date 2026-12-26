@@ -8,7 +8,7 @@ sealed class AppConfig
     public string RunsDir { get; set; } = Path.Combine(Root, "runs");
     public string BenchmarksDir { get; set; } = Path.Combine(Root, "benchmarks");
     public string LogsDir { get; set; } = Path.Combine(Root, "logs");
-    public bool RichGlyphs { get; set; } = true;
+    public bool RichGlyphs { get; set; }
     public string Theme { get; set; } = "midnight";
     public string DefaultProfile { get; set; } = "";
     public string Editor { get; set; } = Environment.GetEnvironmentVariable("EDITOR") ?? (OperatingSystem.IsWindows() ? "notepad" : "nano");
